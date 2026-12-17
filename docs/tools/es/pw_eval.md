@@ -17,7 +17,7 @@ Ejecuta JavaScript dentro del WebView a través del motor de automatización Pla
 ## Notas
 
 - El valor de retorno se serializa a JSON
-- Use `pw_injectScript` para scripts más complejos que necesitan `await` en el nivel superior
+- Use `pw_inject_script` para scripts más complejos que necesitan `await` en el nivel superior
 - El envoltorio automático IIFE maneja la mayoría de los casos de múltiples sentencias automáticamente
 
 ## Ejemplos

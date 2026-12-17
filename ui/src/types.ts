@@ -34,8 +34,9 @@ export type SetupStatusLevel = 'info' | 'warn' | 'error';
 /** Transport choice in the wizard: USB cable or WiFi. */
 export type TransportChoice = 'usb' | 'wifi' | null;
 
-/** Pairing method choice: QR code or manual IP/PORT/CODE entry. */
-export type PairingMethodChoice = 'qr' | 'manual' | null;
+/** Pairing method choice: QR code, manual IP/PORT/CODE entry, or skip
+ * pairing entirely for an already-paired device. */
+export type PairingMethodChoice = 'qr' | 'manual' | 'skip' | null;
 
 /** UI theme mode. */
 export type ThemeMode = 'light' | 'dark';
@@ -96,7 +97,7 @@ export interface WizardProgress {
   /** Monotonic backend attempt identifier. */
   attempt: number;
   stage: PairingStage;
-  method?: 'qr' | 'manual';
+  method?: 'qr' | 'manual' | 'skip';
   /** Pairing endpoint (`ip:port`) involved in the pair step. */
   pairingEndpoint?: string;
   /** Final connect endpoint (`ip:port`) resolved or submitted. */

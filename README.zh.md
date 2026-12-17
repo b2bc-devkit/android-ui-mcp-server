@@ -6,13 +6,14 @@
 
 Android MCP 服务器，通过 ADB 和 UIAutomator2 自动化操作 Android 设备。
 
-它提供 **82 个 MCP 工具**，分为三大类：
+它提供 **83 个 MCP 工具**，分为四大类：
 
 | 类别 | 前缀 | 数量 | 描述 |
 |----------|--------|-------|-------------|
 | ADB | `adb_*` | 22 | 通过 ADB 进行设备通信（shell、安装、截图、logcat、端口转发、WiFi 等） |
 | UI | `ui_*` | 32 | 通过 UIAutomator2 进行 UI 自动化（点击、滑动、getTree、OCR、图像匹配、剪贴板等） |
 | Playwright | `pw_*` | 28 | 通过 Chrome DevTools Protocol 进行 WebView 自动化（点击、eval、React 树、滚动等） |
+| Diagnostics | `diag_*` | 1 | MCP 服务器自我诊断（读取服务器自身的内部日志 —— 与“诊断”面板相同的数据流） |
 
 ## 架构
 
@@ -91,20 +92,34 @@ WebView2 Runtime；Windows 11 以及大多数已安装最新更新的 Windows 10
 首个 MCP 客户端连接会在托盘应用尚未运行时自动启动它；开始菜单快捷方式仅用于手动打开仪表板。
 该软件包已被 [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false) 收录。
 
+### Linux （Homebrew）
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # 可选：登录时自动启动
+```
+
+同一个 Homebrew formula 同时适用于 macOS 和 Linux。二进制文件链接系统的
+GTK/WebKit 库，因此请先用发行版的包管理器安装它们——Debian/Ubuntu：
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`；Fedora：
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`。在 Linux 上，
+`brew services` 会注册一个 systemd 用户单元。
+
 ## 更新与卸载
 
 应用会通过安装它的包管理器保持自身为最新版本。顶栏会用一个小徽章显示
 已安装版本；将鼠标悬停在其上即可查看更新详情。当新版本发布时，应用会在
 后台下载并暂存更新，该徽章会变成 **重启以更新** 按钮。
 
-- **macOS：** 更新检查会在应用继续运行的同时执行 `brew update` 和
+- **macOS/Linux：** 更新检查会在应用继续运行的同时执行 `brew update` 和
   `brew upgrade`，因此重启后即可立即使用新版本。
 - **Windows：** Scoop 会拒绝升级进程仍在运行的应用，因此升级会在应用
   重启期间由独立的辅助进程完成——更新后的首次启动可能会稍慢一些。
 
 同一个弹层也提供 **卸载**，执行前会先要求确认。应用退出后，一个独立的
 辅助进程会将其完全移除：在 macOS 上，它会先停止 Homebrew 服务，使
-launchd 无法在应用退出时将其重新启动，然后卸载 formula；在 Windows 上，
+服务管理器（launchd/systemd）无法在应用退出时将其重新启动，然后卸载 formula；在 Windows 上，
 它会等待应用退出，终止残留的 `android-mcp-proxy` 进程，并运行
 `scoop uninstall`。在这两种情况下都会移除应用数据目录。其他应用（MCP 客户端）
 为 `android-mcp-proxy` 创建的配置项不会被改动，因为这些配置项属于那些应用。
@@ -201,7 +216,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 
 | 工具 | 版本 | 作用 |
 |------|------|------|
-| [Rust](https://www.rust-lang.org/) | stable | 后端（82 个 MCP 工具、Tauri 主机、代理、scrcpy、OCR） |
+| [Rust](https://www.rust-lang.org/) | stable | 后端（83 个 MCP 工具、Tauri 主机、代理、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 仅前端 UI（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理 UI 打包器 |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

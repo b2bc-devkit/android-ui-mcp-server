@@ -17,7 +17,7 @@
 ## 注意事项
 
 - 返回值序列化为 JSON
-- 对于需要在顶层使用 `await` 的更复杂脚本，请使用 `pw_injectScript`
+- 对于需要在顶层使用 `await` 的更复杂脚本，请使用 `pw_inject_script`
 - IIFE 自动包装会自动处理大多数多语句情况
 
 ## 示例

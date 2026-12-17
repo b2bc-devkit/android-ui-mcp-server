@@ -1049,6 +1049,11 @@ pub(crate) async fn ui_command_inner(
                 // bootstrap when it sees `discovering-pairing-endpoint`,
                 // and the credentials must already be fresh by then.
                 state.diagnostics.start_qr_pairing().await;
+            } else if method == "skip" {
+                // Already-paired shortcut: skip pairing entirely and wait
+                // for the manual connect-endpoint entry.
+                state.diagnostics.start_skip_pairing().await;
+                log::info!("Already-paired device selected. Waiting for IP/PORT...");
             } else {
                 let was_scanning = state.diagnostics.qr_scanning();
                 // Starts tracked `_adb-tls-pairing` endpoint discovery so
@@ -3140,6 +3145,10 @@ mod tests {
             (
                 "wizard.pairing_method",
                 serde_json::json!({"method":"manual"}),
+            ),
+            (
+                "wizard.pairing_method",
+                serde_json::json!({"method":"skip"}),
             ),
             ("wizard.pairing_method", serde_json::json!({})),
             ("wizard.reset", serde_json::json!({})),

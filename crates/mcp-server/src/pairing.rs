@@ -20,6 +20,9 @@ pub enum PairingMethod {
     Qr,
     /// Manual IP/port plus six-digit pairing-code entry.
     Manual,
+    /// No pairing — the device was paired before, so the wizard jumps
+    /// straight to the connect-endpoint entry.
+    Skip,
 }
 
 /// Coarse stage of one pairing/connection attempt.

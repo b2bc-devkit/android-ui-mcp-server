@@ -4,7 +4,7 @@ Alias para o despejo da árvore do React com rootSelector/maxDepth/includeProps 
 
 ## Descrição
 
-Despeja a árvore de componentes do React como um resumo de texto legível. Delega para `pw_getReactTree` e renderiza o resultado com props opcionais. Útil para compreender a hierarquia de componentes de um WebView baseado em React sem inspecionar manualmente os fibers.
+Despeja a árvore de componentes do React como um resumo de texto legível. Delega para `pw_get_react_tree` e renderiza o resultado com props opcionais. Útil para compreender a hierarquia de componentes de um WebView baseado em React sem inspecionar manualmente os fibers.
 
 ## Parâmetros
 

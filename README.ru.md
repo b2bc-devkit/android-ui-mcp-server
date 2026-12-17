@@ -6,13 +6,14 @@
 
 MCP-сервер для Android, автоматизирующий устройства Android через ADB и UIAutomator2.
 
-Он предоставляет **82 MCP-инструмента** в трёх категориях:
+Он предоставляет **83 MCP-инструмента** в четырёх категориях:
 
 | Категория | Префикс | Количество | Описание |
 |----------|--------|-------|-------------|
 | ADB | `adb_*` | 22 | Связь с устройством через ADB (shell, install, screenshot, logcat, port forwarding, WiFi и т.д.) |
 | UI | `ui_*` | 32 | UI-автоматизация через UIAutomator2 (click, swipe, getTree, OCR, image matching, clipboard и т.д.) |
 | Playwright | `pw_*` | 28 | Автоматизация WebView через Chrome DevTools Protocol (click, eval, React tree, scroll и т.д.) |
+| Diagnostics | `diag_*` | 1 | Самодиагностика сервера MCP (чтение внутренних журналов сервера — тот же поток, что в панели «Диагностика») |
 
 ## Архитектура
 
@@ -91,6 +92,21 @@ Windows 10.
 Первое подключение MCP-клиента автоматически запускает tray-приложение, если оно ещё не запущено; ярлык в меню «Пуск» нужен только для ручного открытия панели.
 Пакет проиндексирован на [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
+### Linux (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # опционально: автозапуск при входе в систему
+```
+
+Та же формула Homebrew обслуживает macOS и Linux. Бинарные файлы связываются
+с системными библиотеками GTK/WebKit, поэтому сначала установите их пакетным
+менеджером вашего дистрибутива — Debian/Ubuntu:
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`, Fedora:
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`. В Linux
+`brew services` регистрирует пользовательский юнит systemd.
+
 ## Обновление и удаление
 
 Приложение поддерживает себя в актуальном состоянии через пакетный
@@ -100,7 +116,7 @@ Windows 10.
 скачивает и подготавливает его в фоне, а чип превращается в кнопку
 **Перезапустить для обновления**.
 
-- **macOS:** проверка выполняет `brew update` и `brew upgrade`, пока
+- **macOS/Linux:** проверка выполняет `brew update` и `brew upgrade`, пока
   приложение продолжает работать, поэтому перезапуск в новую версию
   происходит мгновенно.
 - **Windows:** Scoop отказывается обновлять приложение, чьи процессы
@@ -111,7 +127,7 @@ Windows 10.
 Тот же поповер также предлагает **Удалить** с обязательным
 подтверждением. Приложение завершает работу, а отдельный
 процесс-помощник полностью удаляет его: в macOS он сначала
-останавливает сервис Homebrew, чтобы launchd не мог перезапустить
+останавливает сервис Homebrew, чтобы менеджер служб (launchd/systemd) не мог перезапустить
 завершающееся приложение, затем удаляет формулу; в Windows он ждёт
 завершения приложения, завершает оставшиеся процессы
 `android-mcp-proxy` и выполняет `scoop uninstall`. Обе ветки также
@@ -206,7 +222,7 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 
 | Инструмент | Версия | Роль |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | Бэкенд (82 MCP-инструмента, хост Tauri, proxy, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Бэкенд (83 MCP-инструмента, хост Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Только фронтенд UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Сборщик админ-панели UI |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

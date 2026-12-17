@@ -10,7 +10,7 @@ This document describes the high-level architecture of the Android UI MCP Server
 ## Overview
 
 The Android UI MCP Server is a tool that lets AI agents (Claude, Cursor,
-Windsurf, etc.) control Android devices and emulators. It provides 82 MCP tools
+Windsurf, etc.) control Android devices and emulators. It provides 83 MCP tools
 for ADB commands, UI automation, and WebView/Playwright automation.
 
 The application uses a **single-process Tauri v2 architecture** with native IPC.
@@ -44,7 +44,7 @@ graph TB
 
     subgraph "android-ui-mcp-server-app (single Tauri process)"
         HOST["MCP TCP listener<br/>(JSON-RPC 2.0)"]
-        REG["ToolRegistry<br/>(82 tools + per-serial mutex)"]
+        REG["ToolRegistry<br/>(83 tools + per-serial mutex)"]
         DIAG["Diagnostics<br/>(broadcast bus)"]
         EMU["EmulatorCache"]
         SCRPY["ScrcpySessionManager"]
@@ -81,7 +81,7 @@ graph TB
 
 | Field | Type | Purpose |
 |-------|------|---------|
-| `registry` | `Arc<ToolRegistry>` | 82 MCP tools + per-serial mutex |
+| `registry` | `Arc<ToolRegistry>` | 83 MCP tools + per-serial mutex |
 | `diagnostics` | `Arc<Diagnostics>` | Snapshot, ADB runtime, log/event bus publisher |
 | `emulators` | `EmulatorCache` | AVD list (broadcast-based) |
 | `scrcpy` | `Arc<ScrcpySessionManager>` | Live preview H.264 sessions |
@@ -242,10 +242,11 @@ The core Rust library. Pure domain logic with no Tauri or transport dependencies
 - **`emulator/`** — AVD manager + `EmulatorCache` (broadcast-based).
 - **`playwright/`** — Playwright controller (CDP-based).
 - **`scrcpy/`** — Scrcpy live preview (H.264 streaming + touch input).
-- **`tools/`** — 82 MCP tool implementations (struct-based, one per file).
+- **`tools/`** — 83 MCP tool implementations (struct-based, one per file).
   - `tools/adb/` — 22 ADB tools
   - `tools/ui/` — 32 UI tools
   - `tools/pw/` — 28 Playwright/WebView tools
+  - `tools/diag/` — 1 diagnostics tool (server-internal log stream)
 - **`webview/`** — WebView session manager (CDP bridge via ADB).
 - **`setup/`** — MCP client config file writing.
 

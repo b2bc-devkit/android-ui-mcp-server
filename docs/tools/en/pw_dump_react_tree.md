@@ -4,7 +4,7 @@ Alias for React tree dump with optional rootSelector/maxDepth/includeProps. Retu
 
 ## Description
 
-Dumps the React component tree as a readable text summary. Delegates to `pw_getReactTree` and renders the result with optional props. Useful for understanding the component hierarchy of a React-based WebView without manually inspecting fibers.
+Dumps the React component tree as a readable text summary. Delegates to `pw_get_react_tree` and renders the result with optional props. Useful for understanding the component hierarchy of a React-based WebView without manually inspecting fibers.
 
 ## Parameters
 

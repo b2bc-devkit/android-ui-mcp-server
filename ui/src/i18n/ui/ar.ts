@@ -21,6 +21,7 @@ export const ar = {
   usbRetryBadge: 'أعد المحاولة #{attempt}',
   qr: 'رمز QR',
   manual: 'يدوي',
+  skipPairing: 'تخطي (مقترن بالفعل)',
   qrStep: 'الخطوة 3 (QR): امسح الرمز',
   loadingQr: 'جارٍ تحميل رمز QR...',
   serviceName: 'اسم الخدمة',
@@ -76,10 +77,6 @@ export const ar = {
   sessionDetailOnline: 'متصل',
   sessionDetailAdbPath: 'مسار ADB',
   sessionDetailUiAutomator: 'خادم UiAutomator',
-  quickReconnectButton: 'اتصل الآن',
-  quickReconnectRequested: 'تم إرسال طلب الاتصال السريع WiFi.',
-  wizardLockedBySessions: 'مساعد الإعداد مقفل',
-  wizardLockedBySessionsHint: 'افصل جلسة نشطة لتغيير إعداد الاتصال.',
   aboutApp: 'حول هذا التطبيق',
   setupTitle: 'إعداد Android MCP Server',
   setupDescription:

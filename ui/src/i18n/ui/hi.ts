@@ -21,6 +21,7 @@ export const hi = {
   usbRetryBadge: 'पुनः प्रयास करें #{attempt}',
   qr: 'QR कोड',
   manual: 'मैनुअल',
+  skipPairing: 'स्किप करें (पहले से पेयर)',
   qrStep: 'स्टेप 3 (QR): कोड स्कैन करें',
   loadingQr: 'QR कोड लोड हो रहा है...',
   serviceName: 'सर्विस नाम',
@@ -76,10 +77,6 @@ export const hi = {
   sessionDetailOnline: 'ऑनलाइन',
   sessionDetailAdbPath: 'ADB पथ',
   sessionDetailUiAutomator: 'UiAutomator सर्वर',
-  quickReconnectButton: 'अब जोड़ो',
-  quickReconnectRequested: 'त्वरित WiFi कनेक्ट अनुरोध भेजा गया।',
-  wizardLockedBySessions: 'सहायक लॉक है',
-  wizardLockedBySessionsHint: 'कनेक्शन सेटअप बदलने के लिए सक्रिय सत्र डिस्कनेक्ट करें.',
   aboutApp: 'इस ऐप के बारे में',
   setupTitle: 'Android MCP Server सेट करें',
   setupDescription:

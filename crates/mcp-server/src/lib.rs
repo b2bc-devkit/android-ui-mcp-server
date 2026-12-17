@@ -1,9 +1,10 @@
 //! Android UI MCP Server — Rust backend (domain library).
 //!
-//! Provides 82 MCP tools for Android device automation:
+//! Provides 83 MCP tools for Android device automation:
 //! - 22 ADB tools (shell, install, screenshot, logcat, WiFi, port forwarding, …)
 //! - 32 UI tools (click, swipe, getTree, OCR, image matching, clipboard, …)
 //! - 28 Playwright/WebView tools (click, eval, React tree, scroll, …)
+//! - 1 diagnostics tool (the server's own internal log stream)
 //!
 //! This crate is a **transport-neutral domain library**. It does not depend on
 //! `tauri` or any HTTP/WebSocket framework. Two thin adapters consume it:

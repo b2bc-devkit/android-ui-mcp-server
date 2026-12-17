@@ -4,7 +4,7 @@ Alias dla zrzutu drzewa Reacta z opcjonalnymi parametrami rootSelector/maxDepth/
 
 ## Opis
 
-Zrzuca drzewo komponentów Reacta jako czytelne podsumowanie tekstowe. Deleguje do `pw_getReactTree` i renderuje wynik z opcjonalnymi propsami. Przydatne do zrozumienia hierarchii komponentów WebView opartego na React bez ręcznego badania fiberów.
+Zrzuca drzewo komponentów Reacta jako czytelne podsumowanie tekstowe. Deleguje do `pw_get_react_tree` i renderuje wynik z opcjonalnymi propsami. Przydatne do zrozumienia hierarchii komponentów WebView opartego na React bez ręcznego badania fiberów.
 
 ## Parametry
 

@@ -6,13 +6,14 @@
 
 Android MCP Server for automating Android devices via ADB and UIAutomator2.
 
-It provides **82 MCP tools** in three categories:
+It provides **83 MCP tools** in four categories:
 
 | Category | Prefix | Count | Description |
 |----------|--------|-------|-------------|
 | ADB | `adb_*` | 22 | Device communication via ADB (shell, install, screenshot, logcat, port forwarding, WiFi, etc.) |
 | UI | `ui_*` | 32 | UI automation via UIAutomator2 (click, swipe, getTree, OCR, image matching, clipboard, etc.) |
 | Playwright | `pw_*` | 28 | WebView automation via Chrome DevTools Protocol (click, eval, React tree, scroll, etc.) |
+| Diagnostics | `diag_*` | 1 | MCP server self-diagnostics (read the server's own internal logs — the same stream shown in the Diagnostics panel) |
 
 ## Architecture
 
@@ -97,6 +98,21 @@ is not already running; the Start Menu shortcut is only needed to open the
 dashboard manually.
 The package is indexed on [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
+### Linux (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # optional: auto-start at login
+```
+
+The same Homebrew formula serves macOS and Linux. The binaries link the
+system GTK/WebKit libraries, so install them with the distribution's package
+manager first — Debian/Ubuntu:
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`, Fedora:
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`. On Linux
+`brew services` registers a systemd user unit.
+
 ## Updates and uninstall
 
 The app keeps itself current through the package manager that installed it.
@@ -105,16 +121,17 @@ the update details. When a new release is published the app downloads and
 stages it in the background, and the chip turns into a **Restart to Update**
 button.
 
-- **macOS:** the check runs `brew update` and `brew upgrade` while the app
-  keeps running, so restarting into the new version is instant.
+- **macOS/Linux:** the check runs `brew update` and `brew upgrade` while the
+  app keeps running, so restarting into the new version is instant.
 - **Windows:** Scoop refuses to upgrade an application whose processes are
   alive, so the upgrade is applied by a detached helper while the app
   restarts — the first launch after an update can take a little longer.
 
 The same popover also offers **Uninstall** behind a confirmation. The app
-quits and a detached helper removes it completely: on macOS it stops the
-Homebrew service first so launchd cannot relaunch the exiting app, then
-uninstalls the formula; on Windows it waits for the app to exit, terminates
+quits and a detached helper removes it completely: on macOS/Linux it stops
+the Homebrew service first so the service manager (launchd/systemd) cannot
+relaunch the exiting app, then uninstalls the formula; on Windows it waits
+for the app to exit, terminates
 leftover `android-mcp-proxy` processes and runs `scoop uninstall`. Both
 paths also remove the application data directory. Configuration entries that
 other applications (MCP clients) created for `android-mcp-proxy` are left
@@ -215,7 +232,7 @@ The project is built on a modern, CPU-conscious toolchain. Key libraries and too
 
 | Tool | Version | Role |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (83 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Frontend UI only (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Admin UI bundler |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

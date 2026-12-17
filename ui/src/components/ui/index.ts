@@ -11,6 +11,8 @@ export { AppButton } from './AppButton.js';
 export type { AppButtonProps } from './AppButton.js';
 export { Codicon } from './Codicon.js';
 export type { CodiconProps } from './Codicon.js';
+export { FlagIcon } from './FlagIcon.js';
+export type { FlagIconProps } from './FlagIcon.js';
 export { CollapsibleSection } from './CollapsibleSection.js';
 export type { CollapsibleSectionProps } from './CollapsibleSection.js';
 export { EmptyText } from './EmptyText.js';

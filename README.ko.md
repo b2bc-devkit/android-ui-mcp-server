@@ -6,13 +6,14 @@
 
 ADB와 UIAutomator2를 통해 Android 기기를 자동화하는 Android MCP 서버입니다.
 
-세 가지 카테고리의 **82개 MCP 도구**를 제공합니다:
+네 가지 카테고리의 **83개 MCP 도구**를 제공합니다:
 
 | 카테고리 | 접두사 | 개수 | 설명 |
 |----------|--------|-------|-------------|
 | ADB | `adb_*` | 22 | ADB를 통한 기기 통신 (shell, install, screenshot, logcat, port forwarding, WiFi 등) |
 | UI | `ui_*` | 32 | UIAutomator2를 통한 UI 자동화 (click, swipe, getTree, OCR, image matching, clipboard 등) |
 | Playwright | `pw_*` | 28 | Chrome DevTools Protocol을 통한 WebView 자동화 (click, eval, React tree, scroll 등) |
+| Diagnostics | `diag_*` | 1 | MCP 서버 자체 진단(서버 자체의 내부 로그 읽기 — 진단 패널과 동일한 스트림) |
 
 ## 아키텍처
 
@@ -91,6 +92,21 @@ scoop install android-ui-mcp-server
 MCP 클라이언트가 처음 연결할 때 트레이 앱이 실행 중이 아니면 자동으로 시작됩니다. 시작 메뉴 바로 가기는 대시보드를 수동으로 열 때만 필요합니다.
 이 패키지는 [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false)에 인덱싱되어 있습니다.
 
+### Linux (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # 선택 사항: 로그인 시 자동 시작
+```
+
+동일한 Homebrew formula가 macOS와 Linux를 모두 지원합니다. 바이너리는 시스템
+GTK/WebKit 라이브러리를 링크하므로, 먼저 배포판의 패키지 관리자로 설치하세요 —
+Debian/Ubuntu:
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`, Fedora:
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`. Linux에서는
+`brew services`가 systemd 사용자 유닛을 등록합니다.
+
 ## 업데이트 및 제거
 
 앱은 자신을 설치한 패키지 관리자를 통해 최신 상태를 유지합니다. 상단 표시줄에는
@@ -98,14 +114,14 @@ MCP 클라이언트가 처음 연결할 때 트레이 앱이 실행 중이 아�
 표시됩니다. 새 릴리스가 게시되면 앱은 백그라운드에서 이를 다운로드하고 준비해 두며,
 칩은 **다시 시작하여 업데이트** 버튼으로 바뀝니다.
 
-- **macOS:** 업데이트 확인은 앱이 계속 실행되는 동안 `brew update`와
+- **macOS/Linux:** 업데이트 확인은 앱이 계속 실행되는 동안 `brew update`와
   `brew upgrade`를 실행하므로 재시작하면 즉시 새 버전을 사용할 수 있습니다.
 - **Windows:** Scoop은 프로세스가 실행 중인 애플리케이션의 업그레이드를
   거부하므로, 업그레이드는 앱이 재시작되는 동안 분리된 헬퍼 프로세스에 의해
   적용됩니다 — 업데이트 후 첫 실행은 조금 더 오래 걸릴 수 있습니다.
 
 같은 팝오버에는 **제거**도 있으며, 실행 전에 확인 절차를 거칩니다. 앱이 종료되면
-분리된 헬퍼 프로세스가 앱을 완전히 제거합니다. macOS에서는 launchd가 종료되는
+분리된 헬퍼 프로세스가 앱을 완전히 제거합니다. macOS/Linux에서는 서비스 관리자(launchd/systemd)가 종료되는
 앱을 다시 실행할 수 없도록 먼저 Homebrew 서비스를 중지한 다음 formula를 제거합니다.
 Windows에서는 앱이 종료될 때까지 기다린 후 남아 있는 `android-mcp-proxy`
 프로세스를 종료하고 `scoop uninstall`을 실행합니다. 두 경우 모두
@@ -200,7 +216,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 
 | 도구 | 버전 | 역할 |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | 백엔드 (82개 MCP 도구, Tauri 호스트, 프록시, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | 백엔드 (83개 MCP 도구, Tauri 호스트, 프록시, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 프론트엔드 UI 전용 (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | 관리 UI 번들러 |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

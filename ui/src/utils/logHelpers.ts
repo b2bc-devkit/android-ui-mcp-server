@@ -182,6 +182,59 @@ export function extractLogComponent(message: string): string {
 }
 
 /**
+ * Component tag → Codicon alias for the glyph shown next to the component in
+ * the filter dropdown and in log rows. Where a tag belongs to a dock
+ * section, the icon deliberately matches the section's strip icon; the rest
+ * are semantic (adb is the USB bridge, scrcpy streams video, uia2 clicks the
+ * UI). Unknown tags fall back to the generic log glyph in
+ * {@link componentIconName}.
+ */
+const COMPONENT_ICON_NAMES: Record<string, string> = {
+  adb: 'usb',
+  agentslist: 'robot',
+  app: 'app-window',
+  daemon: 'server',
+  diagnostics: 'sync',
+  emulator: 'device-mobile',
+  emulator_cache: 'device-mobile',
+  emulatorrow: 'device-mobile',
+  emulatorsection: 'device-mobile',
+  errorboundary: 'error',
+  header: 'panel-top',
+  host: 'device-desktop',
+  livepreviewsection: 'eye',
+  mcp: 'network',
+  net: 'wifi',
+  scrcpy: 'video',
+  scrcpy_manager: 'video',
+  sessionhelpers: 'vm-connect',
+  sessionrow: 'vm-connect',
+  start_live_preview: 'eye',
+  toolprogress: 'history',
+  toolslist: 'tools',
+  uia2: 'mouse-pointer-click',
+  'ui-event': 'zap',
+  usecreateemulator: 'device-mobile',
+  useemulatoractions: 'device-mobile',
+  useemulators: 'device-mobile',
+  useerrortoast: 'error',
+  uselivepreview: 'eye',
+  usesetupclients: 'gear',
+  usesnapshotfeed: 'database',
+  usetools: 'tools',
+  useuievents: 'zap',
+  xtermconsole: 'terminal',
+};
+
+/**
+ * Codicon alias for a component tag — the per-tag glyph where known, the
+ * generic scroll-text log glyph otherwise (including untagged `other`).
+ */
+export function componentIconName(component: string): string {
+  return COMPONENT_ICON_NAMES[component] ?? 'scroll-text';
+}
+
+/**
  * Determines whether a log message is native ADB output that should NOT be translated.
  *
  * Terminal-level messages and common ADB daemon/device/emulator status lines are

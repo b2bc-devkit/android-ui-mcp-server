@@ -17,7 +17,7 @@ Exécute du JavaScript dans le WebView via le moteur d'automatisation Playwright
 ## Notes
 
 - La valeur de retour est sérialisée en JSON
-- Utilisez `pw_injectScript` pour des scripts plus complexes nécessitant `await` au niveau supérieur
+- Utilisez `pw_inject_script` pour des scripts plus complexes nécessitant `await` au niveau supérieur
 - L'enveloppement automatique en IIFE gère la plupart des cas multi-instructions automatiquement
 
 ## Exemples

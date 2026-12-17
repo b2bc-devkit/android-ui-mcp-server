@@ -52,18 +52,18 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
 
 /** Supported locales for the language selector dropdown. */
 export const LOCALE_OPTIONS: readonly LocaleOption[] = [
-  { value: 'en', label: 'English', flag: '🇬🇧' },
-  { value: 'pl', label: 'Polski', flag: '🇵🇱' },
-  { value: 'de', label: 'Deutsch', flag: '🇩🇪' },
-  { value: 'fr', label: 'Français', flag: '🇫🇷' },
-  { value: 'es', label: 'Español', flag: '🇪🇸' },
-  { value: 'pt', label: 'Português', flag: '🇵🇹' },
-  { value: 'ru', label: 'Русский', flag: '🇷🇺' },
-  { value: 'zh', label: '中文', flag: '🇨🇳' },
-  { value: 'ja', label: '日本語', flag: '🇯🇵' },
-  { value: 'ko', label: '한국어', flag: '🇰🇷' },
-  { value: 'ar', label: 'العربية', flag: '🇸🇦' },
-  { value: 'hi', label: 'हिन्दी', flag: '🇮🇳' },
+  { value: 'en', label: 'English', country: 'gb' },
+  { value: 'pl', label: 'Polski', country: 'pl' },
+  { value: 'de', label: 'Deutsch', country: 'de' },
+  { value: 'fr', label: 'Français', country: 'fr' },
+  { value: 'es', label: 'Español', country: 'es' },
+  { value: 'pt', label: 'Português', country: 'pt' },
+  { value: 'ru', label: 'Русский', country: 'ru' },
+  { value: 'zh', label: '中文', country: 'cn' },
+  { value: 'ja', label: '日本語', country: 'jp' },
+  { value: 'ko', label: '한국어', country: 'kr' },
+  { value: 'ar', label: 'العربية', country: 'sa' },
+  { value: 'hi', label: 'हिन्दी', country: 'in' },
 ] as const;
 
 // ─── Helpers ───────────────────────────────────────────────────────────────

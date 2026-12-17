@@ -25,6 +25,7 @@ export type Locale =
 export interface LocaleOption {
   value: Locale;
   label: string;
-  /** Emoji flag for the language (shown in the dropdown). */
-  flag: string;
+  /** ISO country code of the flat SVG flag shown in the dropdown
+   * (`assets/flags/<country>.svg`). */
+  country: string;
 }

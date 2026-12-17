@@ -36,7 +36,7 @@ test('MCP TCP session performs handshake, lists tools and calls a tool', async (
   expect((initResult.serverInfo as Record<string, string>).name).toBe('android-ui-mcp-server');
 
   const toolsResult = tools.result as { tools: Array<Record<string, unknown>> };
-  expect(toolsResult.tools.length).toBe(82);
+  expect(toolsResult.tools.length).toBe(83);
 
   const callResult = call.result as { content: Array<{ text: string }> };
   expect(callResult).toBeDefined();

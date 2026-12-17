@@ -2,11 +2,15 @@
 /**
  * Update the private b2bc-devkit Homebrew tap for the current package version.
  *
- * Expects release/Android-UI-MCP-Server-<version>-macos-universal.tar.gz to
- * exist (run `npm run dist:macos` first). Writes
- * Formula/android-ui-mcp-server.rb in a local checkout of
+ * Expects both release assets to exist (run `npm run dist:macos` and
+ * `npm run dist:linux` first, or download them from the GitHub release):
+ *   release/Android-UI-MCP-Server-<version>-macos-universal.tar.gz
+ *   release/Android-UI-MCP-Server-<version>-linux-x64.tar.gz
+ * Writes Formula/android-ui-mcp-server.rb in a local checkout of
  * b2bc-devkit/homebrew-tap and, unless --no-push is passed, commits and
- * pushes it.
+ * pushes it. `--no-linux` publishes a macOS-only formula as an explicit
+ * escape hatch for hotfixes — never use it for a regular release, it
+ * silently drops the Linux install path.
  *
  * The tap previously shipped a cask installing the `.app` bundle. Cask
  * installs propagate macOS quarantine onto the executables, which made
@@ -18,13 +22,14 @@
  * Usage:
  *   node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap
  *   node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap --no-push
+ *   node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap --no-linux
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { macosAssetName, releaseUrl } from './projectInfo.mjs';
+import { linuxAssetName, macosAssetName, releaseUrl } from './projectInfo.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -35,34 +40,76 @@ const push = !args.includes('--no-push');
 if (!tapDir) {
   throw new Error('Pass --tap-dir <homebrew-tap checkout> or set BREW_TAP_DIR.');
 }
+const includeLinux = !args.includes('--no-linux');
 const version = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const assetName = macosAssetName(version);
-const assetPath = path.join(ROOT, 'release', assetName);
-if (!existsSync(assetPath)) {
-  throw new Error(`Release asset missing: ${assetPath}. Run npm run dist:macos first.`);
+
+function sha256Of(assetFile) {
+  return createHash('sha256').update(readFileSync(assetFile)).digest('hex');
 }
-const sha256 = createHash('sha256').update(readFileSync(assetPath)).digest('hex');
+
+const macosAsset = macosAssetName(version);
+const macosPath = path.join(ROOT, 'release', macosAsset);
+if (!existsSync(macosPath)) {
+  throw new Error(`Release asset missing: ${macosPath}. Run npm run dist:macos first.`);
+}
+const macosSha256 = sha256Of(macosPath);
+
+let linuxBlock = '';
+if (includeLinux) {
+  const linuxAsset = linuxAssetName(version);
+  const linuxPath = path.join(ROOT, 'release', linuxAsset);
+  if (!existsSync(linuxPath)) {
+    throw new Error(
+      `Release asset missing: ${linuxPath}. Run npm run dist:linux first, download the asset from the GitHub release, or pass --no-linux for a deliberate macOS-only hotfix.`,
+    );
+  }
+  const linuxSha256 = sha256Of(linuxPath);
+  linuxBlock = `
+  on_linux do
+    url "${releaseUrl(version, linuxAsset)}"
+    sha256 "${linuxSha256}"
+  end
+`;
+  console.log(`[brew-publish] linux sha256 ${linuxSha256}`);
+} else {
+  console.log('[brew-publish] WARNING: publishing WITHOUT the Linux asset (--no-linux).');
+}
+
 const formula = `class AndroidUiMcpServer < Formula
   desc "Android MCP server with UI automation, WebView support, OCR and image recognition"
   homepage "https://github.com/b2bc-devkit/android-ui-mcp-server"
   version "${version}"
   license "GPL-3.0-or-later"
-  url "${releaseUrl(version, assetName)}"
-  sha256 "${sha256}"
 
+  on_macos do
+    url "${releaseUrl(version, macosAsset)}"
+    sha256 "${macosSha256}"
+  end
+${linuxBlock}
   def install
     bin.install "android-ui-mcp-server"
     bin.install "android-mcp-proxy"
   end
 
   def caveats
-    <<~EOS
-      Migrating from the retired cask? Uninstall it first:
-        brew uninstall --cask android-ui-mcp-server
+    if OS.mac?
+      <<~EOS
+        Migrating from the retired cask? Uninstall it first:
+          brew uninstall --cask android-ui-mcp-server
 
-      Start the tray app now and at login:
-        brew services start android-ui-mcp-server
-    EOS
+        Start the tray app now and at login:
+          brew services start android-ui-mcp-server
+      EOS
+    else
+      <<~EOS
+        The tray app links the system GTK/WebKit libraries:
+          Debian/Ubuntu: sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1
+          Fedora:        sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3
+
+        Start the tray app now and at login:
+          brew services start android-ui-mcp-server
+      EOS
+    end
   end
 
   service do
@@ -82,7 +129,7 @@ mkdirSync(formulaDir, { recursive: true });
 const formulaPath = path.join(formulaDir, 'android-ui-mcp-server.rb');
 writeFileSync(formulaPath, formula);
 console.log(`[brew-publish] wrote ${formulaPath}`);
-console.log(`[brew-publish] version ${version}, sha256 ${sha256}`);
+console.log(`[brew-publish] version ${version}, macos sha256 ${macosSha256}`);
 
 // The cask is superseded by the formula — drop it so `brew info` and
 // upgrades stop resolving to the quarantined `.app` installation. The

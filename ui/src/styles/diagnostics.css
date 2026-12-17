@@ -224,43 +224,50 @@
   white-space: nowrap;
 }
 
-/* Log level letter badges (T/D/I/W/E) — colors match console output. */
-.log-level-badge {
+/* Log level icons — Lucide severity glyphs, colors match console output. */
+.log-level-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 15px;
-  height: 15px;
   margin-right: 1px;
-  border-radius: var(--radius-sm);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
+  flex: 0 0 auto;
 }
 
-.log-level-badge-trace {
+.log-level-icon .codicon {
+  font-size: 14px;
+}
+
+.log-level-icon-trace {
   color: var(--text-muted);
-  background: color-mix(in srgb, var(--text-muted) 16%, transparent);
 }
 
-.log-level-badge-debug {
+.log-level-icon-debug {
   color: var(--log-debug);
-  background: color-mix(in srgb, var(--log-debug) 16%, transparent);
 }
 
-.log-level-badge-info {
+.log-level-icon-info {
   color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
 }
 
-.log-level-badge-warn {
+.log-level-icon-warn {
   color: var(--status-warning);
-  background: var(--status-warning-soft);
 }
 
-.log-level-badge-error {
+.log-level-icon-error {
   color: var(--status-error);
-  background: var(--status-error-soft);
+}
+
+/* Component glyphs in the filter dropdown — same size as the level icons. */
+.log-filter-option .log-component-icon {
+  font-size: 14px;
+}
+
+/* Component glyph inline with the tag in a log row — smaller than the menu
+   glyph but still on the 12/14/16/18px ramp. */
+.log-cell-component .log-component-icon {
+  margin-right: 3px;
+  font-size: 12px;
 }
 
 /* The clear-log icon stays quiet gray until hovered. */

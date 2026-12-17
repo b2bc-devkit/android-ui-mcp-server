@@ -1,10 +1,10 @@
 //! Application update orchestration.
 //!
-//! macOS builds are distributed through the `b2bc-devkit/homebrew-tap` formula
-//! and Windows builds through the `b2bc-devkit/scoop-bucket` bucket, so the
-//! package manager is the update transport on both platforms. Other operating
-//! systems are deliberately reported as unsupported until their own package
-//! channels are implemented.
+//! macOS and Linux builds are distributed through the `b2bc-devkit/homebrew-tap`
+//! formula and Windows builds through the `b2bc-devkit/scoop-bucket` bucket, so
+//! the package manager is the update transport on every supported platform.
+//! Other operating systems are deliberately reported as unsupported until their
+//! own package channels are implemented.
 //!
 //! The transports differ in one fundamental way: Homebrew can upgrade the
 //! formula while the app is running, so the update installs in the background
@@ -267,7 +267,7 @@ impl AppUpdater {
                     spawn_scoop_restart_helper(&scoop, result_file, target_version)
                 })
             }
-            _ => Arc::new(|_| spawn_macos_restart_helper()),
+            _ => Arc::new(|_| spawn_brew_restart_helper()),
         };
         let uninstall_launcher: Arc<UninstallLauncher> = match &config {
             Some(TransportConfig::Scoop(scoop)) => {
@@ -342,7 +342,7 @@ impl AppUpdater {
                 available_version: None,
                 package_manager: None,
                 message: Some(
-                    "Automatic updates are available only for the Homebrew installation on macOS or the Scoop installation on Windows."
+                    "Automatic updates are available only for the Homebrew installation on macOS/Linux or the Scoop installation on Windows."
                         .to_string(),
                 ),
                 checked_at_ms: None,
@@ -576,7 +576,7 @@ impl AppUpdater {
     fn ensure_supported(&self) -> Result<(), String> {
         if self.status().phase == AppUpdatePhase::Unsupported {
             return Err(
-                "Automatic updates are available only for the Homebrew installation on macOS or the Scoop installation on Windows."
+                "Automatic updates are available only for the Homebrew installation on macOS/Linux or the Scoop installation on Windows."
                     .to_string(),
             );
         }
@@ -733,15 +733,19 @@ impl AppUpdater {
         .into_iter()
         .map(str::to_string)
         .collect();
-        // GUI apps on macOS often inherit a minimal PATH. Homebrew itself is
+        // GUI apps often inherit a minimal PATH. Homebrew itself is
         // executed by absolute path when detected, but its download helpers
-        // may shell out to `gh`/`git`; make the two supported brew prefix bin
-        // directories available without shell interpolation.
+        // may shell out to `gh`/`git`; make the supported brew prefix bin
+        // directories available without shell interpolation. Nonexistent
+        // directories in PATH are ignored, so the macOS and Linux prefixes
+        // can be listed unconditionally.
         let inherited_path = std::env::var("PATH").unwrap_or_default();
         let mut env = vec![
             (
                 "PATH".to_string(),
-                format!("/opt/homebrew/bin:/usr/local/bin:{inherited_path}"),
+                format!(
+                    "/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:{inherited_path}"
+                ),
             ),
             ("HOMEBREW_NO_ENV_HINTS".to_string(), "1".to_string()),
         ];
@@ -899,11 +903,12 @@ fn is_homebrew_managed_executable(path: &Path) -> bool {
         || normalized.contains("/opt/android-ui-mcp-server/")
         || normalized.ends_with("/homebrew/bin/android-ui-mcp-server")
         || normalized.ends_with("/local/bin/android-ui-mcp-server")
+        || normalized.ends_with("/.linuxbrew/bin/android-ui-mcp-server")
 }
 
 #[cfg(not(test))]
 fn is_homebrew_managed_install() -> bool {
-    if !cfg!(target_os = "macos") {
+    if !cfg!(any(target_os = "macos", target_os = "linux")) {
         return false;
     }
     let Ok(exe) = std::env::current_exe() else {
@@ -914,7 +919,11 @@ fn is_homebrew_managed_install() -> bool {
 
 #[cfg(not(test))]
 fn detect_brew_program() -> String {
-    for candidate in ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"] {
+    for candidate in [
+        "/opt/homebrew/bin/brew",
+        "/usr/local/bin/brew",
+        "/home/linuxbrew/.linuxbrew/bin/brew",
+    ] {
         if Path::new(candidate).is_file() {
             return candidate.to_string();
         }
@@ -927,7 +936,7 @@ fn detect_brew_program() -> String {
 /// through the prefix bin symlink. The prefix is derived from the running
 /// executable when possible (covers /usr/local Intel installs); it falls
 /// back to the dominant Apple Silicon prefix.
-#[cfg(all(target_os = "macos", not(test)))]
+#[cfg(all(any(target_os = "macos", target_os = "linux"), not(test)))]
 fn brew_bin_launch_path() -> String {
     const APP_BIN: &str = "android-ui-mcp-server";
     if let Ok(exe) = std::env::current_exe() {
@@ -946,16 +955,21 @@ fn brew_bin_launch_path() -> String {
             return normalized.into_owned();
         }
     }
-    format!("/opt/homebrew/bin/{APP_BIN}")
+    if cfg!(target_os = "linux") {
+        format!("/home/linuxbrew/.linuxbrew/bin/{APP_BIN}")
+    } else {
+        format!("/opt/homebrew/bin/{APP_BIN}")
+    }
 }
 
 /// Launch the updated binary only after this process exits. The shell script
 /// is fixed and the PID/launch path are passed as separate arguments — no
 /// user-controlled input is interpolated into a shell command. When the app
-/// runs under `brew services` (launchd `keep_alive`) launchd also relaunches
-/// it; the single-instance guard makes the two relaunch paths converge.
-#[cfg(all(target_os = "macos", not(test)))]
-fn spawn_macos_restart_helper() -> Result<(), String> {
+/// runs under `brew services` (launchd `keep_alive` on macOS, systemd
+/// `Restart=always` on Linux) the service manager also relaunches it; the
+/// single-instance guard makes the two relaunch paths converge.
+#[cfg(all(any(target_os = "macos", target_os = "linux"), not(test)))]
+fn spawn_brew_restart_helper() -> Result<(), String> {
     std::process::Command::new("/bin/sh")
         .arg("-c")
         .arg(
@@ -973,17 +987,19 @@ fn spawn_macos_restart_helper() -> Result<(), String> {
         .map_err(|error| format!("failed to spawn update restart helper: {error}"))
 }
 
-#[cfg(all(not(target_os = "macos"), not(test)))]
-fn spawn_macos_restart_helper() -> Result<(), String> {
-    Err("restart-assisted updates are currently implemented only on macOS".to_string())
+#[cfg(all(not(any(target_os = "macos", target_os = "linux")), not(test)))]
+fn spawn_brew_restart_helper() -> Result<(), String> {
+    Err("restart-assisted updates are currently implemented only on macOS and Linux".to_string())
 }
 
 /// Per-user data directory removed by the uninstall helpers — the parent of
 /// the discovery/update-result files. Best-effort cleanup: removal failures
-/// must not block the package uninstall itself. Only the macOS/Windows spawn
-/// helpers consume it; on Linux no uninstall transport exists, so compiling
-/// it there would be dead code.
-#[cfg(all(any(target_os = "macos", target_os = "windows"), not(test)))]
+/// must not block the package uninstall itself. Only the macOS/Linux/Windows
+/// spawn helpers consume it; compiling it elsewhere would be dead code.
+#[cfg(all(
+    any(target_os = "macos", target_os = "linux", target_os = "windows"),
+    not(test)
+))]
 fn app_data_dir() -> Option<PathBuf> {
     mcp_server::daemon::discovery_file_path()?
         .parent()
@@ -992,13 +1008,14 @@ fn app_data_dir() -> Option<PathBuf> {
 
 /// Launch the detached shell helper that removes the Homebrew installation
 /// once this process has exited. Ordering matters: `brew services stop` runs
-/// first because launchd `keep_alive` would otherwise relaunch the app the
-/// moment it exits; the formula uninstall and the data-directory cleanup
+/// first because the service manager (launchd on macOS, systemd on Linux)
+/// would otherwise relaunch the app the moment it exits; the formula
+/// uninstall and the data-directory cleanup
 /// wait for the process to die so no file is in use. Everything after the
 /// service stop is best-effort — once the app is gone there is no surface
 /// left to report failures to. All values travel as positional arguments;
 /// nothing user-controlled is interpolated into the shell script.
-#[cfg(all(target_os = "macos", not(test)))]
+#[cfg(all(any(target_os = "macos", target_os = "linux"), not(test)))]
 fn spawn_brew_uninstall_helper(brew_program: &str) -> Result<(), String> {
     let data_dir = app_data_dir()
         .map(|dir| dir.to_string_lossy().into_owned())
@@ -1019,15 +1036,15 @@ fn spawn_brew_uninstall_helper(brew_program: &str) -> Result<(), String> {
         .map_err(|error| format!("failed to spawn the uninstall helper: {error}"))
 }
 
-#[cfg(all(not(target_os = "macos"), not(test)))]
+#[cfg(all(not(any(target_os = "macos", target_os = "linux")), not(test)))]
 fn spawn_brew_uninstall_helper(_brew_program: &str) -> Result<(), String> {
-    Err("Homebrew uninstall is only available on macOS".to_string())
+    Err("Homebrew uninstall is only available on macOS and Linux".to_string())
 }
 
 /// The shell script driving the Homebrew uninstall helper. Positional
 /// arguments: `$1` pid to wait for, `$2` brew program, `$3` formula name,
 /// `$4` data directory to remove (possibly empty).
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 const fn brew_uninstall_script() -> &'static str {
     "\"$2\" services stop \"$3\" >/dev/null 2>&1; \
      while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; \
@@ -1324,7 +1341,7 @@ fn update_result_file_path() -> Option<PathBuf> {
 /// Detect the update transport from the running executable location.
 #[cfg(not(test))]
 fn detect_transport_config() -> Option<TransportConfig> {
-    if cfg!(target_os = "macos") && is_homebrew_managed_install() {
+    if cfg!(any(target_os = "macos", target_os = "linux")) && is_homebrew_managed_install() {
         return Some(TransportConfig::Homebrew {
             brew_program: detect_brew_program(),
         });
@@ -1560,6 +1577,14 @@ mod tests {
         )));
         assert!(is_homebrew_managed_executable(Path::new(
             "/usr/local/bin/android-ui-mcp-server"
+        )));
+        // Linuxbrew layout: the Cellar/opt containment is prefix-independent,
+        // and the prefix-bin symlink shape is recognized directly.
+        assert!(is_homebrew_managed_executable(Path::new(
+            "/home/linuxbrew/.linuxbrew/Cellar/android-ui-mcp-server/3.1.0/bin/android-ui-mcp-server"
+        )));
+        assert!(is_homebrew_managed_executable(Path::new(
+            "/home/linuxbrew/.linuxbrew/bin/android-ui-mcp-server"
         )));
         assert!(!is_homebrew_managed_executable(Path::new(
             "/Users/example/Projects/android-ui-mcp-server/target/debug/android-ui-mcp-server"

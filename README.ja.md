@@ -6,13 +6,14 @@
 
 ADBとUIAutomator2を介してAndroidデバイスを自動化するためのAndroid MCPサーバー。
 
-3つのカテゴリで**82のMCPツール**を提供します：
+4つのカテゴリで**83のMCPツール**を提供します：
 
 | カテゴリ | プレフィックス | 数 | 説明 |
 |----------|--------|-------|-------------|
 | ADB | `adb_*` | 22 | ADBを介したデバイス通信（shell、install、screenshot、logcat、ポートフォワーディング、WiFiなど） |
 | UI | `ui_*` | 32 | UIAutomator2を介したUI自動化（click、swipe、getTree、OCR、画像マッチング、クリップボードなど） |
 | Playwright | `pw_*` | 28 | Chrome DevTools Protocolを介したWebView自動化（click、eval、Reactツリー、scrollなど） |
+| Diagnostics | `diag_*` | 1 | MCPサーバーの自己診断（サーバー自身の内部ログの読み取り —— 「診断」パネルと同じストリーム） |
 
 ## アーキテクチャ
 
@@ -92,6 +93,21 @@ WebView2 Runtimeが必要ですが、これはWindows 11および最新の更新
 MCP クライアントの最初の接続時に、トレイアプリがまだ実行されていなければ自動的に起動します。スタートメニューのショートカットは、ダッシュボードを手動で開く場合にだけ必要です。
 このパッケージは [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false) にインデックスされています。
 
+### Linux （Homebrew）
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # オプション: ログイン時に自動起動
+```
+
+同じHomebrew formulaがmacOSとLinuxの両方に対応します。バイナリはシステムの
+GTK/WebKitライブラリにリンクするため、先にディストリビューションのパッケージ
+マネージャーでインストールしてください — Debian/Ubuntu:
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`、Fedora:
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`。Linuxでは
+`brew services`がsystemdユーザーユニットを登録します。
+
 ## 更新とアンインストール
 
 このアプリは、インストールに使用したパッケージマネージャーを通じて最新状態を保ちます。
@@ -100,7 +116,7 @@ MCP クライアントの最初の接続時に、トレイアプリがまだ実�
 バックグラウンドでダウンロードとステージングを行い、チップは
 **再起動して更新**ボタンに変わります。
 
-- **macOS:** 更新チェックはアプリが動作し続けている間に`brew update`と
+- **macOS/Linux:** 更新チェックはアプリが動作し続けている間に`brew update`と
   `brew upgrade`を実行するため、再起動するとすぐに新しいバージョンを利用できます。
 - **Windows:** Scoopはプロセスがまだ実行されているアプリケーションのアップグレードを
   拒否するため、アップグレードはアプリの再起動中に独立したヘルパープロセスによって
@@ -108,7 +124,7 @@ MCP クライアントの最初の接続時に、トレイアプリがまだ実�
 
 同じポップオーバーには**アンインストール**もあり、実行前に確認が表示されます。
 アプリが終了すると、独立したヘルパープロセスがアプリを完全に削除します。macOSでは、
-終了しようとするアプリをlaunchdが再起動できないように、まずHomebrewサービスを
+終了しようとするアプリをサービスマネージャー(launchd/systemd)が再起動できないように、まずHomebrewサービスを
 停止してからformulaをアンインストールします。Windowsでは、アプリの終了を待ち、
 残っている`android-mcp-proxy`プロセスを終了して、`scoop uninstall`を実行します。
 macOSとWindowsの両方で、アプリケーションデータディレクトリも削除されます。
@@ -202,7 +218,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 
 | ツール | バージョン | 役割 |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | バックエンド（82のMCPツール、Tauriホスト、プロキシ、scrcpy、OCR） |
+| [Rust](https://www.rust-lang.org/) | stable | バックエンド（83のMCPツール、Tauriホスト、プロキシ、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | フロントエンドUIのみ（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理UIバンドラー |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

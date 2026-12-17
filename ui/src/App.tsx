@@ -47,7 +47,6 @@ import { SetupSection } from './components/SetupSection.js';
 import { StatusBar } from './components/StatusBar.js';
 import { ToolProgress } from './components/ToolProgress.js';
 import { ToolsList } from './components/ToolsList.js';
-import { WifiQuickConnectSection } from './components/WifiQuickConnectSection.js';
 import { Wizard } from './components/Wizard.js';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
 import { useCollapsedSections } from './hooks/useCollapsedSections.js';
@@ -188,12 +187,6 @@ export function App() {
     () => activeSessions.length > 0,
     [activeSessions],
   );
-  // Whether at least one active WiFi session exists — the quick WiFi reconnect
-  // section is only shown when a device has been paired via WiFi before.
-  const hasWifiSession = useMemo(
-    () => activeSessions.some((s) => s.transport === 'wifi'),
-    [activeSessions],
-  );
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo, dismissError } = useErrorToast();
 
@@ -263,19 +256,25 @@ export function App() {
     [emulators.avds],
   );
 
-  // ── Wizard lock ────────────────────────────────────────────────────────
-  const wizardLocked = activeSessions.some((session) => session.online !== false);
+  // ── Pairing method availability ─────────────────────────────────────
+  // The wizard is never locked by active sessions: pairing/connecting a new
+  // device does not disturb existing connections, so any number of physical
+  // devices can be chained through it.
+  // Switching methods stays available while nothing is in flight: the
+  // initial choice phase, QR scanning (so the user can fall back to manual),
+  // and the skip path parked at manual connect-endpoint entry (so the user
+  // can go back to pairing after all).
   const pairingMethodSelectionDisabled =
-    wizardLocked ||
     snapshot.transport !== 'wifi' ||
     !(
       snapshot.phase === 'waiting-pairing-method' ||
-      (snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr')
+      (snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr') ||
+      (snapshot.phase === 'waiting-connect-endpoint' && snapshot.pairingMethod === 'skip')
     );
 
   // ── Section collapse state ─────────────────────────────────────────────
   const { collapsed: collapsedSections, toggleSection, expandSection } =
-    useCollapsedSections(snapshot, wizardLocked);
+    useCollapsedSections(snapshot);
 
   // ── Dock layout (drag & drop tool windows between edge zones) ─────────
   const dock = useDockLayout();
@@ -287,7 +286,6 @@ export function App() {
     const toggles: Record<string, () => void> = {};
     for (const id of [
       'sessions',
-      'wifiQuickConnect',
       'emulators',
       'wizard',
       'agents',
@@ -304,20 +302,17 @@ export function App() {
   }, [toggleSection]);
 
   // ── Tabbed corner panels ───────────────────────────────────────────────
-  // Section ids per panel — mirrors DockLayout's `elements[id] != null`
-  // filter (only `wifiQuickConnect` renders conditionally).
+  // Section ids per panel — mirrors DockLayout's `elements[id] != null` filter.
   const panelIds = useMemo(() => {
     const pick = (zone: DockPanelZone) =>
-      SECTION_ORDER.filter(
-        (id) => dock.layout[id] === zone && (id !== 'wifiQuickConnect' || hasWifiSession),
-      );
+      SECTION_ORDER.filter((id) => dock.layout[id] === zone);
     return {
       leftTop: pick('leftTop'),
       leftBottom: pick('leftBottom'),
       rightTop: pick('rightTop'),
       rightBottom: pick('rightBottom'),
     };
-  }, [dock.layout, hasWifiSession]);
+  }, [dock.layout]);
 
   // Default tab per panel: Connected Devices when a device is attached,
   // otherwise the connect wizard; fixed defaults elsewhere.
@@ -381,7 +376,7 @@ export function App() {
 
   // Whether the left column still hosts any rendered section — when it
   // empties, the collapsible left panel unmounts and the collapsed flag
-  // resets so the topbar toggle stays in sync.
+  // resets so the edge strip stays in sync.
   const hasLeftSections = useMemo(
     () => panelIds.leftTop.length + panelIds.leftBottom.length > 0,
     [panelIds],
@@ -430,7 +425,7 @@ export function App() {
   // ── Tools hook ─────────────────────────────────────────────────────────
   const tools = useTools(snapshot, activeLocale);
 
-  // Merge the full tool catalogue (all 82 tools) with realtime activity from
+  // Merge the full tool catalogue (all 83 tools) with realtime activity from
   // the snapshot. Catalogue tools that have never been invoked appear as idle;
   // active tools overlay their in-use status, last result, and call history.
   const mergedTools = useMemo(() => {
@@ -546,8 +541,11 @@ export function App() {
   const connectDiscoveryTimedOut =
     snapshot.wizardProgress.failureKind === 'connect-discovery-timeout';
 
+  // Skip pairing never runs connect-endpoint discovery (the user types the
+  // endpoint manually), so the discovery-pending spinner must not appear.
   const showConnectDiscoveryLoading =
     isConnectDiscoveryStep &&
+    snapshot.pairingMethod !== 'skip' &&
     !hasSuggestedConnectAddress &&
     !connectDiscoveryTimedOut &&
     (snapshot.phase === 'discovering-connect-endpoint' ||
@@ -934,21 +932,6 @@ export function App() {
         />
       </DockSection>
     ),
-    wifiQuickConnect: hasWifiSession ? (
-      <DockSection id="wifiQuickConnect">
-        <WifiQuickConnectSection
-          t={t}
-          quickConnectIp={sessions.quickConnectIp}
-          setQuickConnectIp={sessions.setQuickConnectIp}
-          quickConnectPort={sessions.quickConnectPort}
-          setQuickConnectPort={sessions.setQuickConnectPort}
-          onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
-          sessionActionInFlight={sessions.sessionActionInFlight}
-          collapsed={!!collapsedSections.wifiQuickConnect}
-          onToggleCollapse={sectionToggles.wifiQuickConnect}
-        />
-      </DockSection>
-    ) : null,
     emulators: (
       <DockSection id="emulators">
         <EmulatorsSection
@@ -992,7 +975,6 @@ export function App() {
           onSubmitConnect={wizard.onSubmitConnect}
           onSubmitUsbConnect={wizard.onSubmitUsbConnect}
           onRegenerateQr={wizard.onRegenerateQr}
-          wizardLocked={wizardLocked}
           pairingMethodSelectionDisabled={pairingMethodSelectionDisabled}
           showConnectStep={connectDiscovery.showConnectStep}
           hasSuggestedConnectAddress={connectDiscovery.hasSuggestedConnectAddress}
@@ -1107,7 +1089,6 @@ export function App() {
           onClearLog={onClearLog}
           onCopyLog={onCopyLog}
           isFinished={isFinished}
-          wizardLocked={wizardLocked}
           collapsed={!!collapsedSections.diagnostics}
           onToggleCollapse={sectionToggles.diagnostics}
         />
@@ -1121,10 +1102,6 @@ export function App() {
         <div className="app-root">
           <Header
             t={t}
-            leftPaneCollapsed={dock.isColumnCollapsed('left')}
-            onToggleLeftPane={onToggleLeftPane}
-            rightPaneCollapsed={dock.isColumnCollapsed('right')}
-            onToggleRightPane={onToggleRightPane}
             dockRearranged={!dock.isDefaultLayout}
             onResetDockLayout={onResetDockLayout}
             onOpenCommandPalette={openCommandPalette}

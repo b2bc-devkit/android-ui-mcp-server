@@ -6,13 +6,14 @@
 
 Android MCP Server zur Automatisierung von Android-Geräten über ADB und UIAutomator2.
 
-Er bietet **82 MCP-Tools** in drei Kategorien:
+Er bietet **83 MCP-Tools** in vier Kategorien:
 
 | Kategorie | Präfix | Anzahl | Beschreibung |
 |----------|--------|-------|-------------|
 | ADB | `adb_*` | 22 | Gerätekommunikation über ADB (shell, install, screenshot, logcat, Port-Weiterleitung, WiFi usw.) |
 | UI | `ui_*` | 32 | UI-Automatisierung über UIAutomator2 (click, swipe, getTree, OCR, Bildabgleich, Zwischenablage usw.) |
 | Playwright | `pw_*` | 28 | WebView-Automatisierung über das Chrome DevTools Protocol (click, eval, React-Baum, scroll usw.) |
+| Diagnostics | `diag_*` | 1 | Selbstdiagnose des MCP-Servers (Lesen der internen Server-Logs — derselbe Stream wie im Diagnosebereich) |
 
 ## Architektur
 
@@ -90,6 +91,21 @@ Windows-10-Systemen vorinstalliert ist.
 Die erste MCP-Clientverbindung startet die Tray-App automatisch, falls sie noch nicht läuft; die Startmenü-Verknüpfung wird nur benötigt, um das Dashboard manuell zu öffnen.
 Das Paket ist auf [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false) indexiert.
 
+### Linux (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # optional: Autostart bei der Anmeldung
+```
+
+Dieselbe Homebrew-Formel bedient macOS und Linux. Die Binärdateien binden
+die systemeigenen GTK/WebKit-Bibliotheken, daher installieren Sie diese zuerst
+mit dem Paketmanager Ihrer Distribution — Debian/Ubuntu:
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`, Fedora:
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`. Unter Linux
+registriert `brew services` eine systemd-Benutzereinheit.
+
 ## Updates und Deinstallation
 
 Die App hält sich über den Paketmanager, mit dem sie installiert
@@ -100,7 +116,7 @@ veröffentlicht wird, lädt die App es im Hintergrund herunter und
 bereitet es vor, und der Chip wird zur Schaltfläche
 **Neu starten, um zu aktualisieren**.
 
-- **macOS:** die Prüfung führt `brew update` und `brew upgrade` aus,
+- **macOS/Linux:** die Prüfung führt `brew update` und `brew upgrade` aus,
   während die App weiterläuft — der Neustart in die neue Version
   erfolgt also sofort.
 - **Windows:** Scoop verweigert das Upgrade einer Anwendung, deren
@@ -111,7 +127,7 @@ bereitet es vor, und der Chip wird zur Schaltfläche
 Dasselbe Popover bietet auch **Deinstallieren** an, abgesichert durch
 eine Bestätigung. Die App beendet sich und ein losgelöster
 Hilfsprozess entfernt sie vollständig: Unter macOS stoppt er zuerst
-den Homebrew-Service, damit launchd die sich beendende App nicht neu
+den Homebrew-Service, damit der Dienstmanager (launchd/systemd) die sich beendende App nicht neu
 starten kann, und deinstalliert dann die Formel; unter Windows wartet
 er auf das Beenden der App, beendet übrig gebliebene
 `android-mcp-proxy`-Prozesse und führt `scoop uninstall` aus. Beide
@@ -207,7 +223,7 @@ Das Projekt basiert auf einer modernen, CPU-bewussten Toolchain. Wichtige Biblio
 
 | Werkzeug | Version | Rolle |
 |----------|---------|-------|
-| [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP-Tools, Tauri-Host, Proxy, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (83 MCP-Tools, Tauri-Host, Proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Nur Frontend-UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler für das Admin-UI |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

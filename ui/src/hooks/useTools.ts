@@ -3,7 +3,7 @@
  *
  * Tracks which tool panels are expanded, caches fetched markdown
  * documentation per tool, fetches the full tool catalogue from `/tools`
- * (all 82 tools, not just active ones), and exposes a separate set of keys
+ * (all 83 tools, not just active ones), and exposes a separate set of keys
  * for collapsed-tool expansion. MD documentation is fetched on demand
  * whenever a tool panel is expanded and re-fetched when the active
  * locale changes.

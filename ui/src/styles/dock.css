@@ -194,7 +194,6 @@ html.dock-drag-active * {
 
 /* LG activity-rail icon: 18px glyph in a 34px square hit target. */
 .dock-strip-btn.icon-btn {
-  position: relative;
   width: 34px;
   min-width: 34px;
   height: 34px;
@@ -211,29 +210,10 @@ html.dock-drag-active * {
   background: var(--bg-surface-hover);
 }
 
-/* Active rail tab: tonal fill plus a tiny concentric outer-edge indicator. */
+/* Active rail tab: tonal fill alone — no extra edge indicator. */
 .dock-strip-btn.icon-btn.is-active {
   background: var(--bg-surface-active);
   color: var(--text-primary);
-}
-
-.dock-strip-left .dock-strip-btn.icon-btn.is-active::before,
-.dock-strip-right .dock-strip-btn.icon-btn.is-active::before {
-  content: '';
-  position: absolute;
-  top: 10px;
-  width: 2px;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--accent-primary);
-}
-
-.dock-strip-left .dock-strip-btn.icon-btn.is-active::before {
-  left: -4px;
-}
-
-.dock-strip-right .dock-strip-btn.icon-btn.is-active::before {
-  right: -4px;
 }
 
 /* Drag handle wrapping a rail icon — plain span whose pointerdown arms

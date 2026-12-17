@@ -105,7 +105,6 @@ export function useDock(): DockHandlers | null {
  */
 export const SECTION_ICONS: Record<string, React.ReactNode> = {
   sessions: <Codicon name="vm-connect" />,
-  wifiQuickConnect: <Codicon name="radio-tower" />,
   emulators: <Codicon name="device-mobile" />,
   wizard: <Codicon name="plug" />,
   agents: <Codicon name="robot" />,
@@ -123,7 +122,6 @@ export const SECTION_ICONS: Record<string, React.ReactNode> = {
  */
 export const SECTION_TITLE_KEYS: Record<string, string> = {
   sessions: 'activeSessions',
-  wifiQuickConnect: 'wifiQuickConnectSection',
   emulators: 'emulatorsTitle',
   wizard: 'connectToDevice',
   agents: 'aiAgents',

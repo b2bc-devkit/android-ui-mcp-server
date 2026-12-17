@@ -31,14 +31,6 @@
   user-select: none;
 }
 
-.topbar-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  flex: none;
-}
-
 .topbar-controls {
   display: inline-flex;
   align-items: center;

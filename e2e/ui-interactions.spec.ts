@@ -144,7 +144,7 @@ test('tools section lists catalogue and expanding a tool fetches docs over IPC',
     await tools.locator('.ant-card-head-title').click();
   }
 
-  // The real backend catalogue has 82 tools — wait for rows to render.
+  // The real backend catalogue has 83 tools — wait for rows to render.
   const items = tools.locator('.ant-collapse-item');
   await expect(items.first()).toBeVisible({ timeout: 10_000 });
   expect(await items.count()).toBeGreaterThan(50);

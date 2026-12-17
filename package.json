@@ -56,7 +56,8 @@
     "publish:brew": "node scripts/publishBrew.mjs",
     "test:coverage": "node scripts/check-coverage.mjs",
     "test:coverage:main": "node scripts/check-coverage.mjs --main-only",
-    "dist:windows": "node scripts/distWindows.mjs"
+    "dist:windows": "node scripts/distWindows.mjs",
+    "dist:linux": "node scripts/distLinux.mjs"
   },
   "wireit": {
     "build:wireit": {

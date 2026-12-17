@@ -9,7 +9,7 @@ import type React from 'react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { LOCALE_OPTIONS, type Locale } from '../i18n/index.js';
 import type { ThemeMode } from '../types.js';
-import { Codicon } from './ui/index.js';
+import { Codicon, FlagIcon } from './ui/index.js';
 
 /** Props for the {@link SettingsControl} component. */
 export interface SettingsControlProps {
@@ -58,7 +58,12 @@ export const SettingsControl = memo(({
     () =>
       LOCALE_OPTIONS.map((opt) => ({
         value: opt.value as string,
-        label: `${opt.flag} ${opt.label}`,
+        label: (
+          <span className="settings-locale-option">
+            <FlagIcon country={opt.country} />
+            <span>{opt.label}</span>
+          </span>
+        ),
       })),
     [],
   );

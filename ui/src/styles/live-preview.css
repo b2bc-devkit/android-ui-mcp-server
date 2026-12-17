@@ -322,12 +322,25 @@
   backdrop-filter: blur(10px);
 }
 
-/* Floating stream-quality widget — same glass language as the center dock. */
-.live-preview-stream-widget-btn {
+/* Anchor for the floating stream-quality widget — carries the absolute
+   placement so the one-time discovery tooltip can align to the button. */
+.live-preview-stream-widget-anchor {
   position: absolute;
   left: 14px;
   bottom: 14px;
   z-index: 5;
+  display: inline-flex;
+}
+
+/* One-time discovery tooltip content: short copy plus an inline link
+   straight into the stream settings. */
+.live-preview-stream-hint {
+  display: block;
+  max-width: 220px;
+}
+
+/* Floating stream-quality widget — same glass language as the center dock. */
+.live-preview-stream-widget-btn {
   display: flex;
   align-items: center;
   justify-content: center;

@@ -37,10 +37,6 @@ export function useSessions(
     options?: { t?: (key: string) => string },
   ) => void,
 ): {
-  quickConnectIp: string;
-  setQuickConnectIp: React.Dispatch<React.SetStateAction<string>>;
-  quickConnectPort: string;
-  setQuickConnectPort: React.Dispatch<React.SetStateAction<string>>;
   sessionActionInFlight: string | null;
   onShutdownServer: () => Promise<void>;
   onDisconnectSession: (sessionId: string) => Promise<void>;
@@ -48,10 +44,7 @@ export function useSessions(
   onReconnectSession: (sessionId: string) => Promise<void>;
   onKillSession: (sessionId: string) => Promise<void>;
   onKillAndNoReconnectSession: (sessionId: string) => Promise<void>;
-  onQuickReconnectEndpoint: () => Promise<void>;
 } {
-  const [quickConnectIp, setQuickConnectIp] = useState('');
-  const [quickConnectPort, setQuickConnectPort] = useState('');
   const [sessionActionInFlight, setSessionActionInFlight] = useState<string | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -82,23 +75,6 @@ export function useSessions(
     }
     return data;
   };
-
-  // Auto-fill quick reconnect fields from the first WiFi session endpoint.
-  useEffect(() => {
-    const firstWifiSession = snapshot.activeSessions.find(
-      (session) => session.transport === 'wifi',
-    );
-    const endpoint = firstWifiSession?.endpoint || firstWifiSession?.serial;
-    if (!endpoint?.includes(':')) return;
-
-    const [ip, port] = endpoint.split(':');
-    if (ip) {
-      setQuickConnectIp((prev) => prev || ip);
-    }
-    if (port) {
-      setQuickConnectPort((prev) => prev || port);
-    }
-  }, [snapshot.activeSessions]);
 
   /**
    * Request the server to perform a complete shutdown — kills ADB, closes all
@@ -281,31 +257,7 @@ export function useSessions(
     }
   };
 
-  /**
-   * Trigger a quick reconnect to the endpoint stored in the quick-reconnect
-   * IP/port fields, then report the result via the manual status banner.
-   */
-  const onQuickReconnectEndpoint = async () => {
-    const actionKey = 'quick-reconnect-endpoint';
-    setSessionActionInFlight(actionKey);
-    try {
-      await postJson('/control/session/reconnect-endpoint', {
-        connectIp: quickConnectIp,
-        connectPort: Number(quickConnectPort),
-      });
-      if (mountedRef.current) showInfo(t('quickReconnectRequested'));
-    } catch (error) {
-      if (mountedRef.current) showError(String(error), error, { t });
-    } finally {
-      if (mountedRef.current) setSessionActionInFlight(null);
-    }
-  };
-
   return {
-    quickConnectIp,
-    setQuickConnectIp,
-    quickConnectPort,
-    setQuickConnectPort,
     sessionActionInFlight,
     onShutdownServer,
     onDisconnectSession,
@@ -313,6 +265,5 @@ export function useSessions(
     onReconnectSession,
     onKillSession,
     onKillAndNoReconnectSession,
-    onQuickReconnectEndpoint,
   };
 }

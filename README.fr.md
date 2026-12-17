@@ -6,13 +6,14 @@
 
 Serveur MCP Android pour l'automatisation des appareils Android via ADB et UIAutomator2.
 
-Il fournit **82 outils MCP** répartis en trois catégories :
+Il fournit **83 outils MCP** répartis en quatre catégories :
 
 | Catégorie | Préfixe | Nombre | Description |
 |-----------|---------|--------|-------------|
 | ADB | `adb_*` | 22 | Communication avec l'appareil via ADB (shell, installation, capture d'écran, logcat, redirection de port, WiFi, etc.) |
 | UI | `ui_*` | 32 | Automatisation de l'interface utilisateur via UIAutomator2 (clic, balayage, getTree, OCR, correspondance d'image, presse-papiers, etc.) |
 | Playwright | `pw_*` | 28 | Automatisation de WebView via le protocole Chrome DevTools (clic, eval, arbre React, défilement, etc.) |
+| Diagnostics | `diag_*` | 1 | Auto-diagnostic du serveur MCP (lecture des journaux internes du serveur — le même flux que le panneau Diagnostics) |
 
 ## Architecture
 
@@ -91,6 +92,21 @@ Windows 10 à jour.
 La première connexion d’un client MCP démarre automatiquement l’application de la zone de notification si elle n’est pas déjà en cours d’exécution ; le raccourci du menu Démarrer sert uniquement à ouvrir manuellement le tableau de bord.
 Le paquet est indexé sur [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
+### Linux (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # facultatif : démarrage automatique à la connexion
+```
+
+La même formule Homebrew sert macOS et Linux. Les binaires lient les
+bibliothèques GTK/WebKit du système ; installez-les d'abord avec le
+gestionnaire de paquets de votre distribution — Debian/Ubuntu :
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`, Fedora :
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`. Sous Linux,
+`brew services` enregistre une unité utilisateur systemd.
+
 ## Mises à jour et désinstallation
 
 L'application se maintient à jour grâce au gestionnaire de paquets qui
@@ -100,7 +116,7 @@ Lorsqu'une nouvelle version est publiée, l'application la télécharge et la
 prépare en arrière-plan, et la pastille se transforme en bouton
 **Redémarrer pour mettre à jour**.
 
-- **macOS :** la vérification exécute `brew update` et `brew upgrade`
+- **macOS/Linux :** la vérification exécute `brew update` et `brew upgrade`
   pendant que l'application continue de fonctionner, donc le passage à la
   nouvelle version au redémarrage est instantané.
 - **Windows :** Scoop refuse de mettre à niveau une application dont les
@@ -111,7 +127,7 @@ prépare en arrière-plan, et la pastille se transforme en bouton
 Le même popover propose aussi **Désinstaller** après une confirmation.
 L'application se ferme et un processus auxiliaire détaché la supprime
 complètement : sur macOS, il arrête d'abord le service Homebrew afin que
-launchd ne puisse pas relancer l'application en cours de fermeture, puis
+le gestionnaire de services (launchd/systemd) ne puisse pas relancer l'application en cours de fermeture, puis
 désinstalle la formule ; sur Windows, il attend que l'application se ferme,
 met fin aux processus `android-mcp-proxy` résiduels et exécute
 `scoop uninstall`. Dans les deux cas, le répertoire de données de
@@ -206,7 +222,7 @@ Le projet est construit sur une chaîne d'outils moderne, consciente du CPU. Bib
 
 | Outil | Version | Rôle |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | Backend (82 outils MCP, hôte Tauri, proxy, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (83 outils MCP, hôte Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | UI frontend uniquement (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler de l'UI d'administration |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

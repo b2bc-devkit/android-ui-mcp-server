@@ -4,7 +4,7 @@ Alias pour le vidage de l'arbre React avec rootSelector/maxDepth/includeProps op
 
 ## Description
 
-Vide l'arbre des composants React sous forme de résumé textuel lisible. Délègue à `pw_getReactTree` et rend le résultat avec des props optionnelles. Utile pour comprendre la hiérarchie des composants d'un WebView basé sur React sans inspecter manuellement les fibers.
+Vide l'arbre des composants React sous forme de résumé textuel lisible. Délègue à `pw_get_react_tree` et rend le résultat avec des props optionnelles. Utile pour comprendre la hiérarchie des composants d'un WebView basé sur React sans inspecter manuellement les fibers.
 
 ## Paramètres
 

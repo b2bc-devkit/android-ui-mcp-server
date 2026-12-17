@@ -14,7 +14,8 @@
 import type React from 'react';
 import { memo, useEffect, useRef } from 'react';
 import type { ParsedLogEntry, ThemeMode } from '../types.js';
-import { LOG_COMPONENT_OTHER } from '../utils/logHelpers.js';
+import { componentIconName, LOG_COMPONENT_OTHER } from '../utils/logHelpers.js';
+import { Codicon } from './ui/index.js';
 
 /** Short fixed-width level labels — stable geometry, color carries meaning. */
 const LEVEL_SHORT: Record<string, string> = {
@@ -119,7 +120,14 @@ const LogRow = memo(({ entry }: { entry: ParsedLogEntry }): React.ReactElement =
       <span className="log-cell-time">{entry.localizedTime}</span>
       <span className={`log-cell-level ${levelClass(entry.level)}`}>{levelLabel}</span>
       <span className="log-cell-component">
-        {entry.component === LOG_COMPONENT_OTHER ? '' : entry.component}
+        {entry.component === LOG_COMPONENT_OTHER ? (
+          ''
+        ) : (
+          <>
+            <Codicon name={componentIconName(entry.component)} className="log-component-icon" />
+            {entry.component}
+          </>
+        )}
       </span>
       <span className="log-cell-message">{message}</span>
     </div>

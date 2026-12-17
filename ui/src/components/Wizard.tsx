@@ -6,10 +6,11 @@
  * physical), then the emulator path ({@link EmulatorStep}) or the physical
  * path ({@link TransportStep} → {@link UsbConnectStep} |
  * {@link PairingMethodStep} → {@link QrStep} | {@link ManualPairStep} →
- * {@link ConnectEndpointStep}) is shown. When `wizardLocked` is true a
- * read-only overlay covers the steps.
+ * {@link ConnectEndpointStep}) is shown. The wizard never locks: any number
+ * of devices can be chained through it — existing sessions are unaffected
+ * by pairing/connect operations on a new endpoint.
  */
-import { Space, Typography } from 'antd';
+import { Space } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useState } from 'react';
 import type { PairingMethodChoice, TransportChoice, WizardProgress } from '../types.js';
@@ -65,7 +66,7 @@ export interface WizardProps {
   /** Called when the user selects a transport (USB or WiFi). */
   onSelectTransport: (transport: 'usb' | 'wifi') => void;
   /** Called when the user selects a pairing method (QR or manual). */
-  onSelectPairingMethod: (method: 'qr' | 'manual') => void;
+  onSelectPairingMethod: (method: 'qr' | 'manual' | 'skip') => void;
   /** Submit handler for manual pairing. */
   onSubmitManualPair: () => void;
   /** Submit handler for the connect endpoint form. */
@@ -74,8 +75,6 @@ export interface WizardProps {
   onSubmitUsbConnect: () => void;
   /** Regenerate the QR pairing code (fresh credentials + image). */
   onRegenerateQr: () => void;
-  /** Whether the wizard is locked because sessions are active. */
-  wizardLocked: boolean;
   /** Whether the pairing method radio group is disabled. */
   pairingMethodSelectionDisabled: boolean;
   /** Whether the connect endpoint step should be shown. */
@@ -142,7 +141,6 @@ export const Wizard = memo(({
   onSubmitConnect,
   onSubmitUsbConnect,
   onRegenerateQr,
-  wizardLocked,
   pairingMethodSelectionDisabled,
   showConnectStep,
   connectLookupInfoVisible,
@@ -180,11 +178,11 @@ export const Wizard = memo(({
 
   const onPairingMethodChange = useCallback(
     (event: { target: { value?: string } }) =>
-      onSelectPairingMethod((event.target.value ?? '') as 'qr' | 'manual'),
+      onSelectPairingMethod((event.target.value ?? '') as 'qr' | 'manual' | 'skip'),
     [onSelectPairingMethod],
   );
 
-  const isPhysical = connectTarget === 'physical' && !wizardLocked;
+  const isPhysical = connectTarget === 'physical';
   const wizardBusy = wizardActionInFlight !== null;
   const manualPairOperationInFlight =
     wizardProgress.method === 'manual' && wizardProgress.stage === 'pairing';
@@ -206,123 +204,106 @@ export const Wizard = memo(({
       onToggle={onToggleCollapse}
       t={t}
     >
-      <div className={wizardLocked ? 'wizard-readonly-wrap' : ''}>
-        <ScrollArea style={SIMPLEBAR_MAX_HEIGHT_STYLE} forceVisible={false}>
-          <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
-            <ConnectTargetStep
+      <ScrollArea style={SIMPLEBAR_MAX_HEIGHT_STYLE} forceVisible={false}>
+        <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
+          <ConnectTargetStep
+            t={t}
+            connectTarget={connectTarget}
+            onConnectTargetChange={onConnectTargetChange}
+            disabled={wizardBusy}
+          />
+
+          {connectTarget === 'emulator' && (
+            <EmulatorStep
               t={t}
-              connectTarget={connectTarget}
-              onConnectTargetChange={onConnectTargetChange}
-              disabled={wizardLocked}
+              avds={avds}
+              selectedEmulator={selectedEmulator}
+              setSelectedEmulator={setSelectedEmulator}
+              onConnectEmulator={onConnectEmulatorClick}
+              emulatorConnectInFlight={emulatorConnectInFlight}
             />
+          )}
 
-            {connectTarget === 'emulator' && !wizardLocked && (
-              <EmulatorStep
+          {isPhysical && (
+            <TransportStep
+              t={t}
+              transport={transport}
+              onTransportChange={onTransportChange}
+              disabled={wizardBusy}
+            />
+          )}
+
+          {isPhysical && transport === 'usb' && (
+            <UsbConnectStep
+              t={t}
+              onSubmitUsbConnect={onSubmitUsbConnect}
+              disabled={wizardBusy}
+              loading={wizardActionInFlight === 'usb-connect'}
+              usbAttemptNumber={usbAttemptNumber}
+              usbRetryBadgeText={usbRetryBadgeText}
+            />
+          )}
+
+          {isPhysical && transport === 'wifi' && (
+            <PairingMethodStep
+              t={t}
+              pairingMethod={pairingMethod}
+              onPairingMethodChange={onPairingMethodChange}
+              disabled={pairingMethodSelectionDisabled || wizardBusy}
+            />
+          )}
+
+          {isPhysical &&
+            transport === 'wifi' &&
+            pairingMethod === 'qr' && (
+              <QrStep
                 t={t}
-                avds={avds}
-                selectedEmulator={selectedEmulator}
-                setSelectedEmulator={setSelectedEmulator}
-                onConnectEmulator={onConnectEmulatorClick}
-                emulatorConnectInFlight={emulatorConnectInFlight}
-              />
-            )}
-
-            {isPhysical && (
-              <TransportStep
-                t={t}
-                transport={transport}
-                onTransportChange={onTransportChange}
-                disabled={wizardLocked || wizardBusy}
-              />
-            )}
-
-            {isPhysical && transport === 'usb' && (
-              <UsbConnectStep
-                t={t}
-                onSubmitUsbConnect={onSubmitUsbConnect}
-                disabled={wizardLocked || wizardBusy}
-                loading={wizardActionInFlight === 'usb-connect'}
-                usbAttemptNumber={usbAttemptNumber}
-                usbRetryBadgeText={usbRetryBadgeText}
-              />
-            )}
-
-            {isPhysical && transport === 'wifi' && (
-              <PairingMethodStep
-                t={t}
-                pairingMethod={pairingMethod}
-                onPairingMethodChange={onPairingMethodChange}
-                disabled={pairingMethodSelectionDisabled || wizardBusy}
-              />
-            )}
-
-            {isPhysical &&
-              transport === 'wifi' &&
-              pairingMethod === 'qr' && (
-                <QrStep
-                  t={t}
-                  qrImage={qrImage}
-                  serviceName={serviceName}
-                  wizardProgress={wizardProgress}
-                  onRegenerateQr={onRegenerateQr}
-                  regenerating={wizardActionInFlight === 'regenerate-qr'}
-                />
-              )}
-
-            {isPhysical &&
-              transport === 'wifi' &&
-              pairingMethod === 'manual' && (
-                <ManualPairStep
-                  t={t}
-                  pairingIp={pairingIp}
-                  pairingPort={pairingPort}
-                  pairingCode={pairingCode}
-                  setPairingIp={setPairingIp}
-                  setPairingPort={setPairingPort}
-                  setPairingCode={setPairingCode}
-                  onSubmitManualPair={onSubmitManualPair}
-                  onRestartPairingDiscovery={onRestartPairingDiscovery}
-                  wizardProgress={wizardProgress}
-                  disabled={wizardLocked || wizardBusy || manualPairOperationInFlight}
-                  loading={
-                    wizardActionInFlight === 'manual-pair' || manualPairOperationInFlight
-                  }
-                />
-              )}
-
-            {isPhysical && showConnectStep && (
-              <ConnectEndpointStep
-                t={t}
-                connectIp={connectIp}
-                connectPort={connectPort}
-                setConnectIp={setConnectIp}
-                setConnectPort={setConnectPort}
-                onSubmitConnect={onSubmitConnect}
+                qrImage={qrImage}
+                serviceName={serviceName}
                 wizardProgress={wizardProgress}
-                disabled={wizardLocked || wizardBusy || connectOperationInFlight}
-                loading={wizardActionInFlight === 'connect' || connectOperationInFlight}
-                connectLookupInfoVisible={connectLookupInfoVisible}
-                connectLookupInfoFadingOut={connectLookupInfoFadingOut}
+                onRegenerateQr={onRegenerateQr}
+                regenerating={wizardActionInFlight === 'regenerate-qr'}
               />
             )}
-          </Space>
-        </ScrollArea>
-        {wizardLocked ? (
-          <div className="wizard-readonly-overlay">
-            <div className="wizard-locked-card">
-              <Codicon name="lock" />
-              <div className="wizard-locked-copy">
-                <Typography.Text className="wizard-locked-title">
-                  {t('wizardLockedBySessions')}
-                </Typography.Text>
-                <Typography.Text type="secondary" className="wizard-locked-hint">
-                  {t('wizardLockedBySessionsHint')}
-                </Typography.Text>
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </div>
+
+          {isPhysical &&
+            transport === 'wifi' &&
+            pairingMethod === 'manual' && (
+              <ManualPairStep
+                t={t}
+                pairingIp={pairingIp}
+                pairingPort={pairingPort}
+                pairingCode={pairingCode}
+                setPairingIp={setPairingIp}
+                setPairingPort={setPairingPort}
+                setPairingCode={setPairingCode}
+                onSubmitManualPair={onSubmitManualPair}
+                onRestartPairingDiscovery={onRestartPairingDiscovery}
+                wizardProgress={wizardProgress}
+                disabled={wizardBusy || manualPairOperationInFlight}
+                loading={
+                  wizardActionInFlight === 'manual-pair' || manualPairOperationInFlight
+                }
+              />
+            )}
+
+          {isPhysical && showConnectStep && (
+            <ConnectEndpointStep
+              t={t}
+              connectIp={connectIp}
+              connectPort={connectPort}
+              setConnectIp={setConnectIp}
+              setConnectPort={setConnectPort}
+              onSubmitConnect={onSubmitConnect}
+              wizardProgress={wizardProgress}
+              disabled={wizardBusy || connectOperationInFlight}
+              loading={wizardActionInFlight === 'connect' || connectOperationInFlight}
+              connectLookupInfoVisible={connectLookupInfoVisible}
+              connectLookupInfoFadingOut={connectLookupInfoFadingOut}
+            />
+          )}
+        </Space>
+      </ScrollArea>
     </CollapsibleSection>
   );
 });

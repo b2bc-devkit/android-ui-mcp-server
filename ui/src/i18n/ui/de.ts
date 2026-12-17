@@ -22,6 +22,7 @@ export const de = {
   usbRetryBadge: 'Wiederholen Sie #{attempt}',
   qr: 'QR-Code',
   manual: 'Manuell',
+  skipPairing: 'Überspringen (bereits gekoppelt)',
   qrStep: 'Schritt 3 (QR): Code scannen',
   loadingQr: 'QR-Code wird geladen...',
   serviceName: 'Dienstname',
@@ -77,10 +78,6 @@ export const de = {
   sessionDetailOnline: 'Online',
   sessionDetailAdbPath: 'ADB-Pfad',
   sessionDetailUiAutomator: 'UiAutomator-Server',
-  quickReconnectButton: 'Jetzt verbinden',
-  quickReconnectRequested: 'Schnelle Verbindungsanfrage WiFi gesendet.',
-  wizardLockedBySessions: 'Assistent gesperrt',
-  wizardLockedBySessionsHint: 'Trennen Sie eine aktive Sitzung, um die Verbindungseinstellungen zu ändern.',
   aboutApp: 'Über diese App',
   setupTitle: 'Setup Android MCP Server',
   setupDescription:

@@ -298,7 +298,8 @@ export interface PairingMethodStepProps {
   disabled: boolean;
 }
 
-/** Physical path (WiFi) — choose QR or manual pairing. */
+/** Physical path (WiFi) — choose QR pairing, manual pairing or skip pairing
+ * entirely for an already-paired device (direct connect-endpoint entry). */
 export function PairingMethodStep({
   t,
   pairingMethod,
@@ -309,6 +310,7 @@ export function PairingMethodStep({
     () => [
       { label: t('qr'), value: 'qr' },
       { label: t('manual'), value: 'manual' },
+      { label: t('skipPairing'), value: 'skip' },
     ],
     [t],
   );

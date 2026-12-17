@@ -5,8 +5,12 @@
  * session toggles (stay awake, show touches, clipboard sync). Every change
  * is applied live (debounced) — the backend restarts the scrcpy session
  * transparently, the video stream re-subscribes and keeps playing.
+ *
+ * Discovery: the very first preview shows a one-time tooltip pointing at
+ * the gear — it mentions the streaming settings and links straight into
+ * them. The flag is persisted, so the hint never appears again.
  */
-import { Popover, Select, Switch, Typography } from 'antd';
+import { Popover, Select, Switch, Tooltip, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LivePreviewStreamOptions } from '../nativeClient.js';
@@ -35,6 +39,11 @@ const PANEL_SELECT_STYLE: React.CSSProperties = { flex: 1, minWidth: 0 };
 /// 8px popover↔button gap — same as the widget's 8px stage inset, so all
 /// spacings around the panel are equal (AntD's default is tighter).
 const POPOVER_ALIGN = { offset: [0, -8] as [number, number] };
+
+/// One-time discovery hint: shown on the first-ever preview, persisted so
+/// it never comes back, auto-hidden if the user ignores it.
+const HINT_STORAGE_KEY = 'livePreviewStreamSettingsHintShown.v1';
+const HINT_TIMEOUT_MS = 12_000;
 
 /** Human-friendly bit rate label (500000 → "0.5 Mbps"). */
 function formatBitRate(bps: number): string {
@@ -102,16 +111,43 @@ export function StreamQualityWidget({
   onApply,
 }: StreamQualityWidgetProps): React.ReactElement {
   const [open, setOpen] = useState(false);
-  /// A new preview panel opens with the settings popover visible — surfaces
-  /// the stream controls without the user having to discover the gear
-  /// button. Fires once per mount, when the first effective options arrive.
-  const autoOpenedRef = useRef(false);
+  const [hintVisible, setHintVisible] = useState(false);
+  /// One-time discovery hint instead of the old auto-opened popover: on the
+  /// first effective options of the first-ever preview, point at the gear
+  /// with a tooltip that links into the settings. The persisted flag is
+  /// written the moment the hint shows — it is never displayed again.
+  const hintArmedRef = useRef(false);
   useEffect(() => {
-    if (!autoOpenedRef.current && options != null) {
-      autoOpenedRef.current = true;
-      setOpen(true);
+    if (hintArmedRef.current || options == null) return;
+    hintArmedRef.current = true;
+    try {
+      if (window.localStorage.getItem(HINT_STORAGE_KEY) != null) return;
+      window.localStorage.setItem(HINT_STORAGE_KEY, '1');
+    } catch {
+      // Storage unavailable — the hint still shows once for this mount.
     }
+    setHintVisible(true);
   }, [options]);
+
+  /// The hint dismisses itself when ignored — it must not float over the
+  /// stage forever.
+  useEffect(() => {
+    if (!hintVisible) return undefined;
+    const timer = window.setTimeout(() => setHintVisible(false), HINT_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [hintVisible]);
+
+  const onPopoverOpenChange = useCallback((next: boolean) => {
+    setOpen(next);
+    if (next) setHintVisible(false);
+  }, []);
+
+  /// The hint's inline link is a shortcut straight into the settings.
+  const onHintOpenSettings = useCallback(() => {
+    setHintVisible(false);
+    setOpen(true);
+  }, []);
+
   /// The values shown in the controls — the last backend echo, or the user's
   /// edits when they have diverged from it.
   const [draft, setDraft] = useState<LivePreviewStreamOptions | null>(null);
@@ -294,25 +330,40 @@ export function StreamQualityWidget({
     </div>
   );
 
+  /// One-time discovery tooltip: the message plus an inline link straight
+  /// into the settings popover. Fully controlled — hover never reopens it.
+  const hintContent = (
+    <span className="live-preview-stream-hint">
+      {t('livePreviewStreamSettingsHint')}{' '}
+      <Typography.Link className="live-preview-stream-hint-link" onClick={onHintOpenSettings}>
+        {t('livePreviewStreamSettingsHintLink')}
+      </Typography.Link>
+    </span>
+  );
+
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      trigger="click"
-      placement="topLeft"
-      align={POPOVER_ALIGN}
-      arrow={false}
-      content={panel}
-    >
-      <button
-        type="button"
-        className="live-preview-stream-widget-btn"
-        title={t('livePreviewStreamSettings')}
-        aria-label={t('livePreviewStreamSettings')}
-        disabled={options == null}
-      >
-        {applying ? <Codicon name="loading" spin /> : <Codicon name="settings-gear" />}
-      </button>
-    </Popover>
+    <Tooltip open={hintVisible} title={hintContent} placement="topLeft">
+      <span className="live-preview-stream-widget-anchor">
+        <Popover
+          open={open}
+          onOpenChange={onPopoverOpenChange}
+          trigger="click"
+          placement="topLeft"
+          align={POPOVER_ALIGN}
+          arrow={false}
+          content={panel}
+        >
+          <button
+            type="button"
+            className="live-preview-stream-widget-btn"
+            title={hintVisible ? undefined : t('livePreviewStreamSettings')}
+            aria-label={t('livePreviewStreamSettings')}
+            disabled={options == null}
+          >
+            {applying ? <Codicon name="loading" spin /> : <Codicon name="settings-gear" />}
+          </button>
+        </Popover>
+      </span>
+    </Tooltip>
   );
 }

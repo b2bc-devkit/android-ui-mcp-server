@@ -176,7 +176,7 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   expect(await computedStyle(page, '.ant-dropdown-menu', 'backdrop-filter')).toBe('blur(16px)');
   await expect(levelsMenu.locator('.log-filter-option')).toHaveCount(5);
   await expect(levelsMenu.locator('input[type="checkbox"].log-filter-native')).toHaveCount(5);
-  await expect(levelsMenu.locator('.log-level-badge-info')).toHaveCount(1);
+  await expect(levelsMenu.locator('.log-level-icon-info')).toHaveCount(1);
   await page.screenshot({ path: 'e2e/artifacts/devin-ui-levels-menu.png', fullPage: false });
   await page.keyboard.press('Escape');
 
@@ -221,11 +221,13 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
       .toBe(true);
   }
 
-  // ── Left pane collapse via topbar toggle → IntelliJ edge icon strip ───
-  await page.locator('[data-testid="toggle-left-pane"]').click();
+  // ── Left pane collapse via strip icon → IntelliJ edge icon strip ─────
+  // Sessions is the active top-left tab here (activated above), so clicking
+  // its strip icon collapses the column; clicking again expands it back.
+  await page.locator('[data-testid="dock-strip-sessions"]').click();
   await expect(page.locator('.pane-left')).toHaveCount(0);
   await expect(page.locator('.dock-strip-left')).toHaveCount(1);
-  await page.locator('[data-testid="toggle-left-pane"]').click();
+  await page.locator('[data-testid="dock-strip-sessions"]').click();
   await expect
     .poll(async () => {
       const box = await page.locator('.pane-left').boundingBox();
@@ -233,11 +235,11 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
     })
     .toBeGreaterThan(200);
 
-  // ── Right pane collapse via topbar toggle ────────────────────────────
-  await page.locator('[data-testid="toggle-right-pane"]').click();
+  // ── Right pane collapse via strip icon ───────────────────────────────
+  await page.locator('[data-testid="dock-strip-emulators"]').click();
   await expect(page.locator('.dock-panel-right')).toHaveCount(0);
   await expect(page.locator('.dock-strip-right')).toHaveCount(1);
-  await page.locator('[data-testid="toggle-right-pane"]').click();
+  await page.locator('[data-testid="dock-strip-emulators"]').click();
   await expect
     .poll(async () => {
       const box = await page.locator('.dock-panel-right').boundingBox();

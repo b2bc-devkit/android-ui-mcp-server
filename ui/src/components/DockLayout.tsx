@@ -15,8 +15,8 @@
  *   mounted but hidden so tool windows keep their state.
  * - The center zone stacks its sections as vertically resizable panels —
  *   the classic preview-over-log split.
- * - Left/right columns collapse to their edge icon strip via the topbar
- *   toggle or by dragging the column separator to zero.
+ * - Left/right columns collapse to their edge icon strip by clicking the
+ *   active tab's strip icon or by dragging the column separator to zero.
  *
  * Empty panels and columns are not rendered at all, so separators never
  * dangle.
@@ -36,7 +36,6 @@ import { DockStrip, type DockStripGroup } from './DockStrip.js';
 /** Canonical section order — preserved inside each dock zone. */
 export const SECTION_ORDER = [
   'sessions',
-  'wifiQuickConnect',
   'emulators',
   'wizard',
   'agents',
@@ -58,7 +57,7 @@ export interface DockLayoutProps {
   activeTabs: Record<DockPanelZone, string | null>;
   /** Side columns currently collapsed to their edge icon strips. */
   collapsedColumns: ReadonlySet<DockSide>;
-  /** Collapse a column (separator dragged to zero or topbar toggle). */
+  /** Collapse a column (separator dragged to zero). */
   onColumnCollapse: (side: DockSide) => void;
   /** Icon-strip button click: (panel zone, sectionId). */
   onStripIconClick: (zone: DockPanelZone, id: string) => void;

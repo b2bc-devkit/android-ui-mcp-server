@@ -6,13 +6,14 @@
 
 خادم Android MCP لأتمتة أجهزة Android عبر ADB و UIAutomator2.
 
-يوفّر **82 أداة MCP** في ثلاث فئات:
+يوفّر **83 أداة MCP** في أربع فئات:
 
 | الفئة | البادئة | العدد | الوصف |
 |--------|--------|-------|-------------|
 | ADB | `adb_*` | 22 | الاتصال بالأجهزة عبر ADB (shell، التثبيت، لقطة الشاشة، logcat، إعادة توجيه المنافذ، WiFi، إلخ) |
 | UI | `ui_*` | 32 | أتمتة واجهة المستخدم عبر UIAutomator2 (النقر، السحب، getTree، OCR، مطابقة الصور، الحافظة، إلخ) |
 | Playwright | `pw_*` | 28 | أتمتة WebView عبر Chrome DevTools Protocol (النقر، eval، شجرة React، التمرير، إلخ) |
+| Diagnostics | `diag_*` | 1 | التشخيص الذاتي لخادم MCP (قراءة السجلات الداخلية للخادم — نفس التدفق المعروض في لوحة التشخيص) |
 
 ## البنية
 
@@ -77,14 +78,28 @@ scoop install android-ui-mcp-server
 أول اتصال من عميل MCP يشغّل تطبيق صينية النظام تلقائيًا إذا لم يكن قيد التشغيل بالفعل؛ ولا حاجة إلى اختصار قائمة ابدأ إلا لفتح لوحة التحكم يدويًا.
 الحزمة مفهرسة على [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
+### Linux (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # اختياري: التشغيل التلقائي عند تسجيل الدخول
+```
+
+نفس صيغة Homebrew تخدم macOS وLinux. ترتبط الثنائيات بمكتبات GTK/WebKit
+الخاصة بالنظام، لذا ثبّتها أولاً باستخدام مدير حزم التوزيعة — Debian/Ubuntu:
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`، Fedora:
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`. على Linux
+يُسجّل `brew services` وحدة مستخدم systemd.
+
 ## التحديثات وإلغاء التثبيت
 
 يُبقي التطبيق نفسه محدَّثًا عبر مدير الحزم الذي ثبَّته. يعرض الشريط العلوي الإصدار المثبَّت كشريحة صغيرة، ويُظهر التمرير فوقها تفاصيل التحديث. عند نشر إصدار جديد، يُنزّله التطبيق ويُجهّزه في الخلفية، وتتحوّل الشريحة إلى زر **إعادة التشغيل للتحديث**.
 
-- **macOS:** يُشغّل الفحص `brew update` و`brew upgrade` بينما يستمر التطبيق في العمل، لذا تكون إعادة التشغيل إلى الإصدار الجديد فورية.
+- **macOS/Linux:** يُشغّل الفحص `brew update` و`brew upgrade` بينما يستمر التطبيق في العمل، لذا تكون إعادة التشغيل إلى الإصدار الجديد فورية.
 - **Windows:** يرفض Scoop ترقية تطبيق لا تزال عملياته نشطة، لذا تُطبَّق الترقية بواسطة مساعد منفصل أثناء إعادة تشغيل التطبيق — وقد يستغرق التشغيل الأول بعد التحديث وقتًا أطول قليلاً.
 
-كما يوفّر العنصر المنبثق نفسه خيار **إلغاء التثبيت** بعد تأكيد. يُغلَق التطبيق، ويزيله مساعد منفصل بالكامل: على macOS يوقف خدمة Homebrew أولاً حتى لا يعيد launchd تشغيل التطبيق أثناء خروجه، ثم يُلغي تثبيت الصيغة؛ وعلى Windows ينتظر خروج التطبيق، ويُنهي عمليات `android-mcp-proxy` المتبقية ويُشغّل `scoop uninstall`. يزيل كلا المسارين أيضًا دليل بيانات التطبيق. أما إدخالات التكوين التي أنشأتها التطبيقات الأخرى (عملاء MCP) لـ `android-mcp-proxy` فتُترك دون مساس، لأنها ملك لتلك التطبيقات.
+كما يوفّر العنصر المنبثق نفسه خيار **إلغاء التثبيت** بعد تأكيد. يُغلَق التطبيق، ويزيله مساعد منفصل بالكامل: على macOS/Linux يوقف خدمة Homebrew أولاً حتى لا يعيد مدير الخدمات (launchd/systemd) تشغيل التطبيق أثناء خروجه، ثم يُلغي تثبيت الصيغة؛ وعلى Windows ينتظر خروج التطبيق، ويُنهي عمليات `android-mcp-proxy` المتبقية ويُشغّل `scoop uninstall`. يزيل كلا المسارين أيضًا دليل بيانات التطبيق. أما إدخالات التكوين التي أنشأتها التطبيقات الأخرى (عملاء MCP) لـ `android-mcp-proxy` فتُترك دون مساس، لأنها ملك لتلك التطبيقات.
 
 ## خادم UiAutomator2 الدائم
 
@@ -178,7 +193,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 
 | الأداة | الإصدار | الدور |
 |-------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | الخلفية (82 أداة MCP، مضيف Tauri، proxy، scrcpy، OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | الخلفية (83 أداة MCP، مضيف Tauri، proxy، scrcpy، OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | واجهة المستخدم الأمامية فقط (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | حازم واجهة الإدارة |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

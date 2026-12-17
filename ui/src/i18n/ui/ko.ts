@@ -21,6 +21,7 @@ export const ko = {
   usbRetryBadge: '#{attempt} 다시 시도',
   qr: 'QR 코드',
   manual: '수동',
+  skipPairing: '건너뛰기(이미 페어링됨)',
   qrStep: '3단계(QR): 코드 스캔',
   loadingQr: 'QR 코드 로딩 중...',
   serviceName: '서비스 이름',
@@ -76,10 +77,6 @@ export const ko = {
   sessionDetailOnline: '온라인',
   sessionDetailAdbPath: 'ADB 경로',
   sessionDetailUiAutomator: 'UiAutomator 서버',
-  quickReconnectButton: '지금 연결하세요',
-  quickReconnectRequested: '빠른 WiFi 연결 요청이 전송되었습니다.',
-  wizardLockedBySessions: '마법사 잠김',
-  wizardLockedBySessionsHint: '활성 세션을 해제하면 연결 설정을 변경할 수 있습니다.',
   aboutApp: '이 앱에 대하여',
   setupTitle: 'Android MCP Server 설정',
   setupDescription:

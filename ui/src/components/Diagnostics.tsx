@@ -52,8 +52,6 @@ export interface DiagnosticsProps {
   onCopyLog: () => void;
   /** Whether the setup has reached a finished/completed phase. */
   isFinished: boolean;
-  /** Whether the wizard is locked because sessions are active. */
-  wizardLocked: boolean;
   /** Current setup phase value (used to suppress status during waiting-choice). */
   phase: string;
   /** Whether the section body is currently collapsed. */
@@ -81,7 +79,6 @@ export const Diagnostics = memo(({
   onClearLog,
   onCopyLog,
   isFinished,
-  wizardLocked,
   phase,
   collapsed,
   onToggleCollapse,
@@ -93,12 +90,11 @@ export const Diagnostics = memo(({
   // keeps reporting it until the first pairing flow starts, so it is the
   // de-facto idle phase rather than a transient one.
   const suppressPhaseStatus =
-    wizardLocked ||
-    (statusLevel === 'info' &&
-      (phase === 'init' ||
-        phase === 'waiting-choice' ||
-        phase === 'completed' ||
-        phase === 'finished'));
+    statusLevel === 'info' &&
+    (phase === 'init' ||
+      phase === 'waiting-choice' ||
+      phase === 'completed' ||
+      phase === 'finished');
   const [logFilter, setLogFilter] = useState<LogLevelFilterState>(DEFAULT_LOG_FILTER);
   const [filterText, setFilterText] = useState('');
   /// Components hidden by the user — every component starts visible, so the

@@ -1064,6 +1064,16 @@ impl Diagnostics {
         inner.logs = VecDeque::from(logs);
     }
 
+    /// Clone the captured log ring buffer, oldest line first. At most
+    /// `LOG_RING_CAPACITY` lines are ever returned — the buffer is bounded
+    /// by the `log_consumer` task, so the clone cost is fixed. Used by the
+    /// `diag_logs` MCP tool, which reads the same stream the Diagnostics
+    /// panel renders.
+    pub async fn recent_logs(&self) -> Vec<String> {
+        let inner = self.inner.read().await;
+        inner.logs.iter().cloned().collect()
+    }
+
     /// Clear the captured log buffer.
     pub async fn clear_logs(&self) {
         let mut inner = self.inner.write().await;
@@ -1657,6 +1667,25 @@ impl Diagnostics {
                 manual_pairing_discovery(&diagnostics, task_attempt).await;
             },
         );
+    }
+
+    /// Begin the already-paired shortcut: the device was paired before, so
+    /// no pairing step — and no pairing-endpoint discovery — is needed.
+    /// Connect-endpoint discovery is deliberately not spawned either: without
+    /// a paired-host identity there is no safe mDNS candidate (see
+    /// `discover_connect_endpoint`), so the user types the endpoint manually.
+    /// The attempt starts at [`PairingStage::Paired`] — semantically the
+    /// post-pairing state the flow is in — awaiting the connect submission.
+    pub async fn start_skip_pairing(&self) {
+        self.begin_pairing_attempt(PairingMethod::Skip, PairingStage::Paired);
+        {
+            let mut inner = self.inner.write().await;
+            inner.pairing_method = Some("skip".to_string());
+            inner.phase = "waiting-connect-endpoint".to_string();
+            inner.suggested_connect_address = None;
+            inner.suggested_pairing_address = None;
+        }
+        self.emit_snapshot().await;
     }
 
     /// Abort the QR pairing watcher when it is the active method. Manual
@@ -6819,6 +6848,42 @@ mod tests {
         task.await.expect("cancelled QR task must exit cleanly");
         assert!(!diag.qr_scanning());
         drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn skip_pairing_goes_straight_to_connect_entry_without_discovery() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        diag.set_transport(Some("wifi".to_string())).await;
+
+        diag.start_skip_pairing().await;
+
+        // The wizard is parked at the connect-endpoint entry with the skip
+        // method recorded — and the connect step is visible immediately.
+        let progress = diag.pairing.progress();
+        assert_eq!(progress.method, Some(PairingMethod::Skip));
+        assert_eq!(progress.stage, PairingStage::Paired);
+        let snapshot = diag.build_snapshot().await;
+        assert_eq!(snapshot.pairing_method.as_deref(), Some("skip"));
+        assert_eq!(snapshot.phase, "waiting-connect-endpoint");
+        assert!(snapshot.show_connect_step);
+        assert!(snapshot.suggested_connect_address.is_none());
+        assert!(snapshot.suggested_pairing_address.is_none());
+
+        // Neither pairing-endpoint nor connect-endpoint discovery may run:
+        // skip means the user types the endpoint manually.
+        assert!(
+            !diag
+                .pairing
+                .has_running_task(PairingTaskKind::ManualPairingDiscovery)
+        );
+        assert!(
+            !diag
+                .pairing
+                .has_running_task(PairingTaskKind::ConnectDiscovery)
+        );
+        assert!(!fake.saw_request("host:mdns:services"));
         drop(fake);
     }
 

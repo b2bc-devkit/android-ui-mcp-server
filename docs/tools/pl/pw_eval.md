@@ -17,7 +17,7 @@ Wykonuje JavaScript wewnątrz WebView za pomocą wstrzykniętego silnika automat
 ## Uwagi
 
 - Wartość zwracana jest serializowana do JSON
-- Użyj `pw_injectScript` dla bardziej złożonych skryptów wymagających `await` na najwyższym poziomie
+- Użyj `pw_inject_script` dla bardziej złożonych skryptów wymagających `await` na najwyższym poziomie
 - Automatyczne opakowywanie IIFE obsługuje większość przypadków wieloinstrukcyjnych automatycznie
 
 ## Przykłady

@@ -8,10 +8,10 @@
  * side just leaves room for them. Dragging uses `startDragging` on
  * dedicated spacer zones so interactive controls never drag accidentally.
  *
- * Left: left-pane toggle. Center: the command palette trigger filling the
- * otherwise dead space. Right: the MCP server status pill, the settings
- * gear (language + theme), the right-pane toggle and — on Windows — the
- * window controls.
+ * Center: the command palette trigger filling the otherwise dead space.
+ * Right: the MCP server status pill, the settings gear (language + theme)
+ * and — on Windows — the window controls. The dock columns need no topbar
+ * toggles: clicking the edge strip icons expands/collapses them directly.
  */
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
@@ -27,14 +27,6 @@ const IS_WINDOWS = /win/i.test(globalThis.navigator?.platform ?? '');
 export interface HeaderProps {
   /** Translation function for the active locale. */
   t: (key: string) => string;
-  /** Whether the left tool pane is collapsed. */
-  leftPaneCollapsed: boolean;
-  /** Toggle the left tool pane. */
-  onToggleLeftPane: () => void;
-  /** Whether the right tool pane is collapsed. */
-  rightPaneCollapsed: boolean;
-  /** Toggle the right tool pane. */
-  onToggleRightPane: () => void;
   /** Whether any docked section sits outside its default zone. */
   dockRearranged: boolean;
   /** Restore the default dock layout. */
@@ -55,10 +47,6 @@ export interface HeaderProps {
  */
 export function Header({
   t,
-  leftPaneCollapsed,
-  onToggleLeftPane,
-  rightPaneCollapsed,
-  onToggleRightPane,
   dockRearranged,
   onResetDockLayout,
   onOpenCommandPalette,
@@ -131,16 +119,6 @@ export function Header({
     <header className={`topbar top-meta-card${IS_MAC ? ' is-mac-chrome' : ''}`}>
       {IS_MAC ? <div className="chrome-traffic-inset" {...dragProps} /> : null}
 
-      <div className="topbar-brand">
-        <IconButton
-          icon={<Codicon name="layout-sidebar-left" />}
-          onClick={onToggleLeftPane}
-          title={leftPaneCollapsed ? 'Show tool window' : 'Hide tool window'}
-          className={leftPaneCollapsed ? '' : 'is-active'}
-          testId="toggle-left-pane"
-        />
-      </div>
-
       <div className="chrome-drag" {...dragProps} />
 
       <button
@@ -168,13 +146,6 @@ export function Header({
         ) : null}
         {mcpControl}
         {settingsControl}
-        <IconButton
-          icon={<Codicon name="layout-sidebar-right" />}
-          onClick={onToggleRightPane}
-          title={rightPaneCollapsed ? 'Show tool window' : 'Hide tool window'}
-          className={rightPaneCollapsed ? '' : 'is-active'}
-          testId="toggle-right-pane"
-        />
       </div>
 
       {IS_WINDOWS ? (

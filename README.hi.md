@@ -6,13 +6,14 @@
 
 ADB और UIAutomator2 के माध्यम से Android डिवाइस को स्वचालित करने के लिए Android MCP Server।
 
-यह तीन श्रेणियों में **82 MCP tools** प्रदान करता है:
+यह चार श्रेणियों में **83 MCP tools** प्रदान करता है:
 
 | श्रेणी | Prefix | संख्या | विवरण |
 |----------|--------|-------|-------------|
 | ADB | `adb_*` | 22 | ADB के माध्यम से डिवाइस संचार (shell, install, screenshot, logcat, port forwarding, WiFi, आदि) |
 | UI | `ui_*` | 32 | UIAutomator2 के माध्यम से UI स्वचालन (click, swipe, getTree, OCR, image matching, clipboard, आदि) |
 | Playwright | `pw_*` | 28 | Chrome DevTools Protocol के माध्यम से WebView स्वचालन (click, eval, React tree, scroll, आदि) |
+| Diagnostics | `diag_*` | 1 | MCP सर्वर स्व-निदान (सर्वर के आंतरिक लॉग पढ़ना — डायग्नोस्टिक्स पैनल की वही स्ट्रीम) |
 
 ## Architecture
 
@@ -78,14 +79,29 @@ Package `android-ui-mcp-server.exe` और `android-mcp-proxy.exe` को side b
 पहला MCP client connection, यदि tray app पहले से चल नहीं रही है, उसे स्वचालित रूप से शुरू कर देता है; Start Menu shortcut केवल dashboard को manually खोलने के लिए आवश्यक है।
 यह पैकेज [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false) पर इंडेक्स है।
 
+### Linux (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # वैकल्पिक: login पर auto-start
+```
+
+एक ही Homebrew formula macOS और Linux दोनों पर काम करता है। बाइनरी सिस्टम की
+GTK/WebKit libraries लिंक करती हैं, इसलिए पहले अपने distribution के package
+manager से इन्हें install करें — Debian/Ubuntu:
+`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`, Fedora:
+`sudo dnf install webkit2gtk4.1 libayatana-appindicator-gtk3`। Linux पर
+`brew services` एक systemd user unit register करता है।
+
 ## अपडेट और अनइंस्टॉल
 
 App स्वयं को उसी package manager के माध्यम से up-to-date रखता है जिसने इसे इंस्टॉल किया था। Top bar इंस्टॉल किए गए version को एक छोटे chip के रूप में दिखाता है; इस पर hover करने से update details दिखती हैं। जब नया release publish होता है, तो app इसे background में download और stage करता है, और chip एक **अपडेट के लिए रीस्टार्ट करें** button में बदल जाता है।
 
-- **macOS:** check app के चलते रहने के दौरान `brew update` और `brew upgrade` चलाता है, इसलिए नए version में restart तुरंत होता है।
+- **macOS/Linux:** check app के चलते रहने के दौरान `brew update` और `brew upgrade` चलाता है, इसलिए नए version में restart तुरंत होता है।
 - **Windows:** Scoop किसी ऐसे application के upgrade से मना कर देता है जिसके processes चल रहे हों, इसलिए upgrade एक detached helper द्वारा apply किया जाता है जबकि app restart होता है — update के बाद पहला launch थोड़ा अधिक समय ले सकता है।
 
-यही popover confirmation के साथ **अनइंस्टॉल करें** भी offer करता है। App बंद हो जाता है और एक detached helper इसे पूरी तरह हटा देता है: macOS पर यह पहले Homebrew service रोकता है ताकि launchd बंद हो रहे app को relaunch न कर सके, फिर formula uninstall करता है; Windows पर यह app के बंद होने का इंतज़ार करता है, बचे हुए `android-mcp-proxy` processes terminate करता है और `scoop uninstall` चलाता है। दोनों paths application data directory भी हटाते हैं। अन्य applications (MCP clients) द्वारा `android-mcp-proxy` के लिए बनाई गई configuration entries अछूती रहती हैं, क्योंकि वे उन्हीं applications की हैं।
+यही popover confirmation के साथ **अनइंस्टॉल करें** भी offer करता है। App बंद हो जाता है और एक detached helper इसे पूरी तरह हटा देता है: macOS/Linux पर यह पहले Homebrew service रोकता है ताकि service manager (launchd/systemd) बंद हो रहे app को relaunch न कर सके, फिर formula uninstall करता है; Windows पर यह app के बंद होने का इंतज़ार करता है, बचे हुए `android-mcp-proxy` processes terminate करता है और `scoop uninstall` चलाता है। दोनों paths application data directory भी हटाते हैं। अन्य applications (MCP clients) द्वारा `android-mcp-proxy` के लिए बनाई गई configuration entries अछूती रहती हैं, क्योंकि वे उन्हीं applications की हैं।
 
 ## स्थायी UiAutomator2 सर्वर
 
@@ -174,7 +190,7 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 
 | टूल | संस्करण | भूमिका |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (83 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | केवल Frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर |
 | [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |

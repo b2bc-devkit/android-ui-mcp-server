@@ -71,6 +71,7 @@ export const en = {
   usbRetryBadge: 'Retry #{attempt}',
   qr: 'QR Code',
   manual: 'Manual',
+  skipPairing: 'Skip (already paired)',
   qrStep: 'Step 3 (QR): scan the code',
   loadingQr: 'Loading QR code...',
   serviceName: 'Service name',
@@ -153,10 +154,6 @@ export const en = {
   sessionDetailOnline: 'Online',
   sessionDetailAdbPath: 'ADB Path',
   sessionDetailUiAutomator: 'UiAutomator server',
-  quickReconnectButton: 'Connect now',
-  quickReconnectRequested: 'Quick WiFi connect request sent.',
-  wizardLockedBySessions: 'Wizard locked',
-  wizardLockedBySessionsHint: 'Disconnect an active session to change the connection setup.',
   aboutApp: 'About this app',
   setupTitle: 'Setup Android MCP Server',
   setupDescription:
@@ -343,6 +340,9 @@ export const en = {
   livePreviewBtnScreenOn: 'Screen on',
   livePreviewBtnScreenOff: 'Screen off',
   livePreviewStreamSettings: 'Stream settings',
+  livePreviewStreamSettingsHint:
+    'You can change streaming quality, resolution and other options in the stream settings.',
+  livePreviewStreamSettingsHintLink: 'Open settings',
   livePreviewQualityPreset: 'Quality preset',
   livePreviewPresetLow: 'Low',
   livePreviewPresetBalanced: 'Balanced',
@@ -426,9 +426,6 @@ export const en = {
   connectEmulator: 'Start & connect',
   noEmulatorsAvailable: 'No emulators available. Create one in the Emulators section.',
   emulatorStartingConnect: 'Starting emulator and connecting…',
-  wifiQuickConnectSection: 'Quick WiFi reconnect (IP:PORT)',
-  wifiQuickConnectSectionHint:
-    'Reconnect when the phone changed its ADB WiFi port (without going through the wizard again).',
   mcpServer: 'MCP server',
   mcpRunning: 'MCP running',
   mcpStopped: 'MCP stopped',

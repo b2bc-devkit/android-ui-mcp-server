@@ -26,7 +26,6 @@ const TABS_STORAGE_KEY = 'dockActiveTabs.v1';
  */
 const DEFAULT_DOCK: DockLayout = {
   sessions: 'leftTop',
-  wifiQuickConnect: 'leftTop',
   wizard: 'leftTop',
   agents: 'leftBottom',
   tools: 'leftBottom',
@@ -190,7 +189,7 @@ export function useDockLayout(): DockLayoutState {
   }, []);
 
   // "Rearranged" = a section lives outside its default zone. Collapsed
-  // columns and tab choices don't count — the topbar toggle reverts those.
+  // columns and tab choices don't count — the strip icons revert those.
   const isDefaultLayout = Object.entries(DEFAULT_DOCK).every(
     ([id, zone]) => layout[id] === zone,
   );

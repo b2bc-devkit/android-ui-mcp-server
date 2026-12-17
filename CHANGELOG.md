@@ -5,6 +5,61 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`diag_logs` MCP tool — the server reads itself.** A new Diagnostics
+  tool category (`diag_*`, distinct from the device-facing `adb_*` log
+  tools) exposes the server's own internal log stream — the same lines the
+  admin UI renders in the Diagnostics panel. AI agents can now troubleshoot
+  pairing, discovery, adb-server health and tool dispatch directly, with
+  minimum-severity, component-tag and substring filters plus a component
+  discovery field. Tool documentation ships in all twelve locales.
+- **Linux installation through Homebrew.** The release pipeline now builds
+  `Android-UI-MCP-Server-<version>-linux-x64.tar.gz` on Ubuntu, the tap
+  formula carries macOS and Linux binaries side by side (`on_macos` /
+  `on_linux` blocks), and the README documents the install for Linux users.
+  Auto-update and uninstall through `brew` work on Linux exactly as on
+  macOS — detection covers the linuxbrew `/home/linuxbrew/.linuxbrew`
+  prefix, and the restart/uninstall helpers drive systemd-user services.
+- **Skip-pairing path in the connect wizard.** The WiFi pairing-method step
+  offers "Skip (already paired)" next to QR and manual pairing, taking
+  previously paired devices straight to the IP:PORT connect form with full
+  connect verification and inline retryable errors.
+
+### Changed
+- **Quick Connect merged into the setup wizard.** The standalone Quick WiFi
+  reconnect section is gone; its functionality lives on in the wizard's
+  skip-pairing path, now backed by the orchestrated connect flow (online
+  verification, structured failure reporting) instead of a fire-and-forget
+  `adb connect`.
+- **The connect wizard no longer locks when devices are connected.** Any
+  number of physical devices can be chained through it — pairing or
+  connecting a new device never disturbed existing sessions, so the
+  read-only overlay, the auto-collapse-on-lock behavior and the lock copy
+  were removed entirely.
+- **Header and panel chrome cleanup.** The redundant left/right panel
+  toggle buttons are gone (the edge-strip icons already collapse/expand
+  panels), the accent active-indicator bars on strip buttons are gone (the
+  tonal active fill is sufficient), and the settings icon is a proper gear.
+- **Stream settings no longer auto-open.** First streaming starts show a
+  one-time tooltip hint on the settings gear (persistently dismissed once
+  seen) instead of popping the settings panel open unprompted.
+- **Professional iconography.** Debug-level and component filters use Lucide
+  glyphs instead of letter chips, log rows carry the same component icons as
+  the filter dropdown, and language selection renders flat SVG flag assets
+  instead of emoji (which Windows renders as plain letter pairs).
+
+### Fixed
+- **Tool documentation actually renders in the UI again.** Fifty-one tool
+  docs per locale still carried pre-rename camelCase file names
+  (`adb_broadcastIntent.md`) while the embedded lookup keys on the exact
+  snake_case tool name, so the Tools panel found no Markdown for most tools
+  and silently rendered nothing. All 612 files now match their registered
+  tool names, stale camelCase cross-references inside the docs were
+  corrected, and a regression test walks the registry asserting every tool
+  has an embedded doc.
+
 ## [3.2.14] — 2026-12-17
 
 ### Changed

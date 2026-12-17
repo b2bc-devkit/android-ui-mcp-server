@@ -4,7 +4,7 @@ Alias para el volcado del árbol de React con rootSelector/maxDepth/includeProps
 
 ## Descripción
 
-Vuelca el árbol de componentes de React como un resumen de texto legible. Delega en `pw_getReactTree` y renderiza el resultado con props opcionales. Útil para comprender la jerarquía de componentes de un WebView basado en React sin inspeccionar manualmente los fibers.
+Vuelca el árbol de componentes de React como un resumen de texto legible. Delega en `pw_get_react_tree` y renderiza el resultado con props opcionales. Útil para comprender la jerarquía de componentes de un WebView basado en React sin inspeccionar manualmente los fibers.
 
 ## Parámetros
 

@@ -22,6 +22,7 @@ export const ru = {
   usbRetryBadge: 'Повторить #{attempt}',
   qr: 'QR-код',
   manual: 'Вручную',
+  skipPairing: 'Пропустить (уже сопряжено)',
   qrStep: 'Шаг 3 (QR): отсканируйте код',
   loadingQr: 'Загрузка QR-кода...',
   serviceName: 'Имя сервиса',
@@ -77,10 +78,6 @@ export const ru = {
   sessionDetailOnline: 'В сети',
   sessionDetailAdbPath: 'Путь ADB',
   sessionDetailUiAutomator: 'Сервер UiAutomator',
-  quickReconnectButton: 'Подключитесь сейчас',
-  quickReconnectRequested: 'Отправлен запрос на быстрое подключение WiFi.',
-  wizardLockedBySessions: 'Мастер заблокирован',
-  wizardLockedBySessionsHint: 'Отключите активный сеанс, чтобы изменить настройки подключения.',
   aboutApp: 'Об этом приложении',
   setupTitle: 'Настроить Android MCP Server',
   setupDescription:

@@ -138,7 +138,7 @@ test.describe('Proxy stdio smoke test (full AI-client flow)', () => {
     expect(tools.id).toBe(2);
     expect(tools.error).toBeUndefined();
     const toolsResult = tools.result as { tools: Array<Record<string, unknown>> };
-    expect(toolsResult.tools.length).toBe(82);
+    expect(toolsResult.tools.length).toBe(83);
   });
 
   test('proxy forwards tools/call and returns result', async () => {

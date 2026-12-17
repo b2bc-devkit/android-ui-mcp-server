@@ -13,7 +13,7 @@ Tauri IPC (`invoke` and `Channel`).
 
 Crates:
 
-- `crates/mcp-server/` — domain library: MCP protocol, 82 tools, ADB, emulator,
+- `crates/mcp-server/` — domain library: MCP protocol, 83 tools, ADB, emulator,
   scrcpy, WebView/CDP, diagnostics, setup, process helpers and MCP-client detection.
 - `crates/android-mcp-proxy/` — tiny stdio ↔ TCP proxy binary; no domain logic.
 - `src-tauri/` — Tauri desktop app adapter: commands, tray, lifecycle, windowing.
@@ -38,8 +38,21 @@ talks to loopback, which is exempt.
 
 - macOS: `Android-UI-MCP-Server-<version>-macos-universal.tar.gz` with
   universal `android-ui-mcp-server` + `android-mcp-proxy` at the root
+- Linux: `Android-UI-MCP-Server-<version>-linux-x64.tar.gz` with both
+  binaries at the root
 - Windows: `Android-UI-MCP-Server-<version>-windows-x64.zip` with both
   `.exe` files at the root
+
+**Linux runtime links the system GTK/WebKit libraries.** The Tauri tray app
+binary dynamically links `libwebkit2gtk-4.1` and `libayatana-appindicator3`
+(and GTK3 transitively), which Homebrew cannot provide in a way a bare
+binary would resolve — users install them with the distribution's package
+manager (the formula caveats and the README spell out the Debian/Fedora
+package names). CI (`ci.yml` build matrix and the `linux` job in
+`release.yml`) compiles on `ubuntu-latest` with the dev packages installed;
+the same dependency list must stay in sync in both workflows. The webview
+is lazy, but the dynamic linker resolves these libraries at process load
+time regardless — they are hard runtime requirements, not optional.
 
 ## Build and verification
 
@@ -50,7 +63,8 @@ npm run verify         # gates + tests + release builds
 npm run build:ui       # vite UI build
 npm run build:rust     # mcp-server library + android-mcp-proxy release build
 npm run build:tauri    # Tauri app release build
-npm run dist:macos     # universal Homebrew zip in release/
+npm run dist:macos     # universal Homebrew tarball in release/
+npm run dist:linux     # Linux x64 Homebrew tarball in release/
 npm start              # run Tauri app in release mode
 ```
 
@@ -67,10 +81,10 @@ is environmental rather than evidence of undefined behavior.
 
 ## Package manager releases
 
-macOS users install the formula from `b2bc-devkit/homebrew-tap` (a formula,
-not a cask — cask installs propagate quarantine xattrs that break direct
-execution of unsigned binaries, which kills `android-mcp-proxy` for MCP
-clients):
+macOS and Linux users install the formula from `b2bc-devkit/homebrew-tap`
+(a formula, not a cask — cask installs propagate quarantine xattrs that break
+direct execution of unsigned binaries on macOS, which kills
+`android-mcp-proxy` for MCP clients; casks do not exist on Linux at all):
 
 ```bash
 brew tap b2bc-devkit/tap
@@ -91,9 +105,11 @@ All three repositories are public; installs need no authentication.
 The app updates itself through the installing package manager
 (`src-tauri/src/update.rs`):
 
-- **macOS/Homebrew** — `brew update` + `brew upgrade` run in the background
-  while the app is alive; the UI only asks for a restart. Detection covers
-  Cellar, prefix-bin and `brew services` opt-link launch paths.
+- **macOS+Linux/Homebrew** — `brew update` + `brew upgrade` run in the
+  background while the app is alive; the UI only asks for a restart.
+  Detection covers Cellar, prefix-bin and `brew services` opt-link launch
+  paths across the `/opt/homebrew`, `/usr/local` and linuxbrew
+  (`/home/linuxbrew/.linuxbrew`) prefixes.
 - **Windows/Scoop** — staged update, because Scoop refuses to upgrade an app
   whose processes (including `android-mcp-proxy.exe`) are alive and Windows
   locks running executables. The check only refreshes buckets and scans
@@ -125,6 +141,7 @@ Local release flow:
 
 ```bash
 npm run dist:macos
+npm run dist:linux   # on a Linux host/VM — or download the CI-built asset
 # clone b2bc-devkit/homebrew-tap next to this repo or pass --tap-dir
 node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap
 ```

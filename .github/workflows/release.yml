@@ -36,8 +36,57 @@ jobs:
           asset="release/Android-UI-MCP-Server-${tag#v}-macos-universal.tar.gz"
           gh release create "$tag" --title "$tag" --notes "Android UI MCP Server $tag" --verify-tag 2>/dev/null || echo "Release $tag already exists."
           gh release upload "$tag" "$asset" --clobber
-      - name: Create Homebrew tap token
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+      # Tauri Linux system dependencies — mirrors the CI workflow list; the
+      # tray app links GTK/WebKit and the appindicator library at runtime,
+      # and the formula caveats tell users which distro packages provide them.
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config build-essential curl wget file libxdo-dev
+      - run: npm ci --ignore-scripts
+      - name: Build Linux tarball
+        run: npm run dist:linux
+      - name: Upload release asset
         if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          asset="release/Android-UI-MCP-Server-${tag#v}-linux-x64.tar.gz"
+          gh release create "$tag" --title "$tag" --notes "Android UI MCP Server $tag" --verify-tag 2>/dev/null || echo "Release $tag already exists."
+          gh release upload "$tag" "$asset" --clobber
+
+  publish-tap:
+    # The formula carries the macOS and Linux binaries side by side, so
+    # publishing must wait for both builds and hash the exact assets that
+    # were uploaded to the release.
+    needs: [macos, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          mkdir -p release
+          gh release download "$tag" --pattern "*.tar.gz" --dir release --clobber
+          ls -la release/
+      - name: Create Homebrew tap token
         id: brew-tap-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         with:
@@ -47,7 +96,6 @@ jobs:
           repositories: homebrew-tap
           permission-contents: write
       - name: Update Homebrew tap
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ steps.brew-tap-token.outputs.token }}
           BREW_TAP_COMMIT_NAME: ${{ steps.brew-tap-token.outputs.app-slug }}[bot]

@@ -1,4 +1,4 @@
-//! Tools module — all 82 MCP tool implementations.
+//! Tools module — all 83 MCP tool implementations.
 
 #![allow(
     clippy::missing_const_for_fn,
@@ -12,6 +12,7 @@
 pub mod registry;
 
 pub mod adb;
+pub mod diag;
 pub mod pw;
 pub mod ui;
 

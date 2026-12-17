@@ -9,7 +9,7 @@ import type { MenuProps } from 'antd';
 import { Dropdown } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
-import { LOG_COMPONENT_OTHER } from '../utils/logHelpers.js';
+import { componentIconName, LOG_COMPONENT_OTHER } from '../utils/logHelpers.js';
 import { Codicon, AppButton } from './ui/index.js';
 
 const CLICK_TRIGGER: Array<'click' | 'hover' | 'contextMenu'> = ['click'];
@@ -46,6 +46,16 @@ const LEVEL_I18N_KEYS: Record<keyof LogLevelFilterState, string> = {
   info: 'logFilterInfo',
   warn: 'logFilterWarn',
   error: 'logFilterError',
+};
+
+/** Level → Lucide glyph: footsteps for trace, the classic bug for debug,
+ * then the universal info / warning-triangle / x-circle severity shapes. */
+const LEVEL_ICON_NAMES: Record<keyof LogLevelFilterState, string> = {
+  trace: 'footprints',
+  debug: 'bug',
+  info: 'info',
+  warn: 'warning',
+  error: 'circle-x',
 };
 
 /** Component tags → i18n keys for their display labels. Covers the
@@ -192,8 +202,8 @@ function LogLevelOption({
       inputClassName={`log-filter-checkbox-${level}`}
       label={
         <>
-          <span className={`log-level-badge log-level-badge-${level}`}>
-            {level.charAt(0).toUpperCase()}
+          <span className={`log-level-icon log-level-icon-${level}`}>
+            <Codicon name={LEVEL_ICON_NAMES[level]} />
           </span>
           <span className="log-filter-component-label">{label}</span>
         </>
@@ -222,7 +232,12 @@ function ComponentOption({
     <FilterOption
       checked={checked}
       onToggle={onToggleChecked}
-      label={<span className="log-filter-component-label">{label}</span>}
+      label={
+        <>
+          <Codicon name={componentIconName(component)} className="log-component-icon" />
+          <span className="log-filter-component-label">{label}</span>
+        </>
+      }
     />
   );
 }

@@ -17,7 +17,7 @@ Führt JavaScript innerhalb der WebView über die injizierte Playwright-Automati
 ## Hinweise
 
 - Rückgabewert wird zu JSON serialisiert
-- Verwenden Sie `pw_injectScript` für komplexere Skripte, die `await` auf oberster Ebene benötigen
+- Verwenden Sie `pw_inject_script` für komplexere Skripte, die `await` auf oberster Ebene benötigen
 - IIFE-Auto-Wrapping behandelt die meisten Fälle mit mehreren Anweisungen automatisch
 
 ## Beispiele

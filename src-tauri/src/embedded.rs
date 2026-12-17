@@ -3,7 +3,7 @@
 //! `include_str!`. This eliminates all runtime filesystem access for
 //! documentation: the binary is fully self-contained.
 //!
-//! The `docs/tools/` directory tree (12 locales × 82 tools ≈ 984 files,
+//! The `docs/tools/` directory tree (12 locales × 83 tools ≈ 996 files,
 //! ~3.9 MB) and all 12 README translations (~200 KB) are embedded.
 
 use include_dir::{Dir, include_dir};
@@ -106,5 +106,25 @@ mod tests {
     fn tool_doc_missing_returns_none() {
         assert!(tool_doc("en", "no_such_tool_zzz").is_none());
         assert!(tool_doc("en", "").is_none());
+    }
+
+    /// Every registered tool has an embedded English doc. The lookup keys on
+    /// the exact tool name, so a doc file whose name deviates from the
+    /// registry name (e.g. a stale camelCase `adb_broadcastIntent.md` vs the
+    /// snake_case tool `adb_broadcast_intent`) is dead weight that the UI can
+    /// never render — this test is the guard against that regression.
+    #[test]
+    fn every_registered_tool_has_an_embedded_doc() {
+        let registry = mcp_server::tools::registry::ToolRegistry::new();
+        let definitions = registry.list_definitions();
+        let missing: Vec<&str> = definitions
+            .iter()
+            .map(|d| d.name.as_str())
+            .filter(|name| tool_doc("en", name).is_none())
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "tools without embedded docs: {missing:?}"
+        );
     }
 }

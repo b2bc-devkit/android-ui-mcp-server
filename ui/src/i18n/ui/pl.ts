@@ -71,6 +71,7 @@ export const pl = {
   usbRetryBadge: 'Próba #{attempt}',
   qr: 'Kod QR',
   manual: 'Ręczna',
+  skipPairing: 'Pomiń (już sparowane)',
   qrStep: 'Krok 3 (QR): zeskanuj kod',
   loadingQr: 'Ładowanie kodu QR...',
   serviceName: 'Nazwa usługi',
@@ -153,10 +154,6 @@ export const pl = {
   sessionDetailOnline: 'Online',
   sessionDetailAdbPath: 'Ścieżka ADB',
   sessionDetailUiAutomator: 'Serwer UiAutomator',
-  quickReconnectButton: 'Połącz teraz',
-  quickReconnectRequested: 'Wysłano szybkie połączenie WiFi.',
-  wizardLockedBySessions: 'Kreator zablokowany',
-  wizardLockedBySessionsHint: 'Rozłącz aktywną sesję, aby zmienić konfigurację połączenia.',
   aboutApp: 'O aplikacji',
   setupTitle: 'Setup Android MCP Server',
   setupDescription:
@@ -343,6 +340,9 @@ export const pl = {
   livePreviewBtnScreenOn: 'Włącz ekran',
   livePreviewBtnScreenOff: 'Wyłącz ekran',
   livePreviewStreamSettings: 'Ustawienia strumienia',
+  livePreviewStreamSettingsHint:
+    'Jakość, rozdzielczość i inne opcje streamingu możesz zmienić w ustawieniach strumienia.',
+  livePreviewStreamSettingsHintLink: 'Otwórz ustawienia',
   livePreviewQualityPreset: 'Preset jakości',
   livePreviewPresetLow: 'Niska',
   livePreviewPresetBalanced: 'Zbalansowana',
@@ -425,9 +425,6 @@ export const pl = {
   connectEmulator: 'Uruchom i połącz',
   noEmulatorsAvailable: 'Brak dostępnych emulatorów. Utwórz jeden w sekcji Emulatory.',
   emulatorStartingConnect: 'Uruchamianie emulatora i łączenie…',
-  wifiQuickConnectSection: 'Szybkie połączenie WiFi (IP:PORT)',
-  wifiQuickConnectSectionHint:
-    'Połącz ponownie, gdy telefon zmienił port ADB po WiFi (bez przechodzenia przez kreatora).',
   mcpServer: 'Serwer MCP',
   mcpRunning: 'MCP działa',
   mcpStopped: 'MCP zatrzymany',

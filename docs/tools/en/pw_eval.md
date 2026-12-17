@@ -17,7 +17,7 @@ Executes JavaScript inside the WebView via the injected Playwright automation en
 ## Notes
 
 - Return value is serialized to JSON
-- Use `pw_injectScript` for more complex scripts that need `await` at top level
+- Use `pw_inject_script` for more complex scripts that need `await` at top level
 - IIFE auto-wrapping handles most multi-statement cases automatically
 
 ## Examples

@@ -297,7 +297,7 @@ test.describe('dockable tool windows', () => {
 
     const strip = page.locator('.dock-strip-left');
     await expect(strip).toHaveCount(1);
-    // Left strip: top group (wizard, sessions[, wifi]) + bottom group
+    // Left strip: top group (wizard, sessions) + bottom group
     // (agents, tools, history, setup, about).
     expect(await strip.locator('.dock-strip-btn').count()).toBeGreaterThanOrEqual(7);
     await expect(page.locator('.pane-left')).toHaveCount(1);

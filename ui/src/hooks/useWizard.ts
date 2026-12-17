@@ -90,7 +90,7 @@ export function useWizard(
    */
   wizardActionInFlight: string | null;
   onSelectTransport: (transport: 'usb' | 'wifi') => Promise<void>;
-  onSelectPairingMethod: (method: 'qr' | 'manual') => Promise<void>;
+  onSelectPairingMethod: (method: 'qr' | 'manual' | 'skip') => Promise<void>;
   onSubmitManualPair: () => Promise<void>;
   onSubmitConnect: () => Promise<void>;
   onSubmitUsbConnect: () => Promise<void>;
@@ -144,9 +144,10 @@ export function useWizard(
    * On success the manual status is cleared; on failure the error message is
    * surfaced via `manualStatus`.
    *
-   * @param method - The selected pairing method: `'qr'` or `'manual'`.
+   * @param method - The selected pairing method: `'qr'`, `'manual'` or
+   *   `'skip'` (already-paired device — straight to the connect step).
    */
-  const onSelectPairingMethod = async (method: 'qr' | 'manual') => {
+  const onSelectPairingMethod = async (method: 'qr' | 'manual' | 'skip') => {
     setWizardActionInFlight('pairing-method');
     try {
       await postJson('/wizard/pairing-method', { method });

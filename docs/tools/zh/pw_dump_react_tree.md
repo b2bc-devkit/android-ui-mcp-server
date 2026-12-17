@@ -4,7 +4,7 @@ React 树转储的别名，支持可选的 rootSelector/maxDepth/includeProps。
 
 ## 描述
 
-将 React 组件树转储为可读的文本摘要。委托给 `pw_getReactTree` 并渲染结果，可选择包含 props。适用于无需手动检查 fiber 即可理解基于 React 的 WebView 的组件层次结构。
+将 React 组件树转储为可读的文本摘要。委托给 `pw_get_react_tree` 并渲染结果，可选择包含 props。适用于无需手动检查 fiber 即可理解基于 React 的 WebView 的组件层次结构。
 
 ## 参数
 

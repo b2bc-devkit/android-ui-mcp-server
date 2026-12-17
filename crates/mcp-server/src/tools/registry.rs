@@ -1,4 +1,4 @@
-//! Tool trait and registry — the core abstraction for all 82 MCP tools.
+//! Tool trait and registry — the core abstraction for all 83 MCP tools.
 
 use ahash::RandomState;
 use anyhow::Result;
@@ -239,7 +239,7 @@ impl Default for ToolRegistry {
 }
 
 impl ToolRegistry {
-    /// Create a new tool registry with all 82 MCP tools registered.
+    /// Create a new tool registry with all 83 MCP tools registered.
     pub fn new() -> Self {
         let mut registry = Self {
             tools: HashMap::default(),
@@ -322,7 +322,7 @@ impl ToolRegistry {
         }
     }
 
-    /// Register all 82 MCP tools from the adb, ui, and pw submodules.
+    /// Register all 83 MCP tools from the adb, ui, pw and diag submodules.
     fn register_all(&mut self) {
         // ADB tools (22)
         crate::tools::adb::register_all(self);
@@ -330,6 +330,8 @@ impl ToolRegistry {
         crate::tools::ui::register_all(self);
         // Playwright/WebView tools (28)
         crate::tools::pw::register_all(self);
+        // Diagnostics tools (1)
+        crate::tools::diag::register_all(self);
     }
 }
 
@@ -338,7 +340,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Registry with no tools — avoids registering all 82 real tools in
+    /// Registry with no tools — avoids registering all 83 real tools in
     /// unit tests that only exercise registry mechanics.
     fn empty_registry() -> ToolRegistry {
         ToolRegistry {
@@ -539,7 +541,9 @@ mod tests {
     #[test]
     fn full_registry_registers_all_tools_sorted() {
         let registry = ToolRegistry::new();
-        assert!(registry.tool_count() > 0);
+        // Exact count anchors the number documented across the READMEs,
+        // rustdoc and the e2e wire-level assertions.
+        assert_eq!(registry.tool_count(), 83);
         let defs = registry.list_definitions();
         assert_eq!(defs.len(), registry.tool_count());
         // Definitions are sorted by name.
@@ -549,6 +553,7 @@ mod tests {
         assert_eq!(names, sorted);
         // Spot-check a known tool definition + lookup miss.
         assert!(registry.definition("ui_click").is_some());
+        assert!(registry.definition("diag_logs").is_some());
         assert!(registry.definition("definitely_not_a_tool").is_none());
         // Debug impls for registry + registered tools.
         let dbg = format!("{registry:?}");

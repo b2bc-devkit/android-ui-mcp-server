@@ -5,6 +5,21 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.14] — 2026-12-17
+
+### Changed
+- **Internal cleanup after the tonal-islands redesign.** Removed seventeen
+  unused design tokens, three dead CSS rules, five orphaned UI string keys
+  across all twelve locales, the obsolete all-in-one setup script superseded
+  by `setup:rust-tools`, and the pre-redesign UI sketch assets. No user-facing
+  behavior change.
+
+### Fixed
+- **Documentation accuracy.** `ARCHITECTURE.md` references the actual
+  `useUiEvents` hook instead of the long-renamed `useSocket`, and all twelve
+  README translations point the `McpTool` trait at its real home in
+  `tools/registry.rs` with the corrected UI string key count.
+
 ## [3.2.13] — 2026-12-16
 
 ### Changed

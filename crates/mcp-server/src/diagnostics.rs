@@ -9,7 +9,7 @@
 //! Tauri adapter subscribes to the broadcast channel and forwards events to a
 //! single frontend `Channel<UiEvent>`.
 
-use crate::adb::AdbManager;
+use crate::adb::{AdbManager, AdbResult};
 use crate::app_event::AppEvent;
 use crate::pairing::{
     FailureDisposition, FailureRetryability, PairingAttempt, PairingMethod, PairingOrchestrator,
@@ -340,6 +340,9 @@ pub struct Diagnostics {
     started: AtomicBool,
     /// Manually-disconnected device serials excluded from the ADB scan.
     manual_disconnects: Arc<RwLock<HashSet<String>>>,
+    /// Trusted wireless-device memory and retry state for automatic
+    /// wireless-adb recovery.
+    wireless_recovery: Arc<parking_lot::Mutex<crate::adb::WirelessRecoveryState>>,
     /// Transport-neutral event bus. Subscribers (Tauri adapter, tests) call
     /// `subscribe()` to get a `broadcast::Receiver<AppEvent>`.
     event_tx: Arc<broadcast::Sender<AppEvent>>,
@@ -418,6 +421,10 @@ impl std::fmt::Debug for Diagnostics {
             .field("log_rx", &"StdMutex<Option<mpsc::Receiver>>")
             .field("started", &self.started)
             .field("manual_disconnects", &"Arc<RwLock<HashSet>>")
+            .field(
+                "wireless_recovery",
+                &"Arc<parking_lot::Mutex<WirelessRecoveryState>>",
+            )
             .field("event_tx", &"broadcast::Sender")
             .field("revision", &self.revision)
             .field("last_snapshot_json", &self.last_snapshot_json)
@@ -438,6 +445,7 @@ impl Clone for Diagnostics {
             log_rx: StdMutex::new(self.log_rx.lock().map_or(None, |mut guard| guard.take())),
             started: AtomicBool::new(self.started.load(Ordering::SeqCst)),
             manual_disconnects: Arc::clone(&self.manual_disconnects),
+            wireless_recovery: Arc::clone(&self.wireless_recovery),
             event_tx: Arc::clone(&self.event_tx),
             revision: Arc::clone(&self.revision),
             last_snapshot_json: Arc::clone(&self.last_snapshot_json),
@@ -579,6 +587,17 @@ fn generate_qr_data_url(payload: &'_ str) -> String {
     )
 }
 
+/// Log the outcome of one wireless self-heal connect attempt.
+///
+/// `rustfmt::skip`: both sides are exercised by the integration tests, but a
+/// closing brace on its own line gets a separate llvm-cov region that stays
+/// at zero. One-line branches merge that region into the exercised branch.
+#[rustfmt::skip]
+fn log_wireless_connect_result(endpoint: SocketAddrV4, connect: AdbResult) {
+    if connect.success { log::info!("[ADB] wireless self-heal: connected to {endpoint}"); }
+    if !connect.success { log::warn!("[ADB] wireless self-heal: connect to {endpoint} failed: {}", connect.error.unwrap_or_default()); }
+}
+
 impl Diagnostics {
     /// Create a new diagnostics state and the associated log capture channel.
     ///
@@ -621,6 +640,9 @@ impl Diagnostics {
             log_rx: StdMutex::new(Some(log_rx)),
             started: AtomicBool::new(false),
             manual_disconnects: Arc::new(RwLock::new(HashSet::new())),
+            wireless_recovery: Arc::new(parking_lot::Mutex::new(
+                crate::adb::WirelessRecoveryState::default(),
+            )),
             event_tx: Arc::new(event_tx),
             revision: Arc::new(AtomicU64::new(0)),
             last_snapshot_json: Arc::new(Mutex::new(None)),
@@ -1339,6 +1361,49 @@ impl Diagnostics {
         set.remove(serial);
     }
 
+    /// Clear every manual-disconnect marker belonging to the physical host
+    /// at `host` (the host portion of an `ip:port` endpoint). Wireless
+    /// debugging randomizes its port, so removing only the exact endpoint
+    /// the user typed would leave an older random-port marker suppressing
+    /// the very device they just chose to reconnect. Non-IPv4 input is
+    /// ignored because these wireless endpoints are IPv4-only.
+    ///
+    /// mDNS markers are removed when the wireless-recovery memory has ever
+    /// associated their canonical identity with this IPv4 address. Unknown
+    /// identities stay blocked rather than guessing across devices.
+    pub async fn clear_manual_disconnects_for_host(&self, host: &str) {
+        let Ok(ip) = host.parse::<Ipv4Addr>() else {
+            return;
+        };
+        // The reconnecting endpoint is fresh user consent. Re-scan the merged
+        // mDNS view first so a DHCP move can still be correlated with the
+        // phone's stable wireless-debugging identity before clearing markers.
+        let services = mdns_services_blocking().await.services;
+        {
+            let mut recovery = self.wireless_recovery.lock();
+            recovery.learn_endpoint_services(ip, &services);
+        }
+        let (identities, endpoint_ips) = {
+            let recovery = self.wireless_recovery.lock();
+            (
+                recovery.identities_for_ip(ip),
+                recovery.endpoint_ips_for_ip(ip),
+            )
+        };
+        let mut set = self.manual_disconnects.write().await;
+        set.retain(|serial| {
+            if crate::adb::explicit_endpoint_ip(serial)
+                .is_some_and(|marker_ip| endpoint_ips.contains(&marker_ip))
+            {
+                return false;
+            }
+            if let Some(instance) = crate::adb::mdns_connect_instance(serial) {
+                return !identities.contains(crate::adb::canonical_mdns_instance(instance));
+            }
+            true
+        });
+    }
+
     /// Set the QR code image data URL shown during QR pairing.
     pub async fn set_qr_image_data_url(&self, url: impl Into<String>) {
         // SAFETY: `_` lifetime elision on `impl Into<String>` is intentional
@@ -1907,6 +1972,7 @@ impl Diagnostics {
             return Err(error);
         }
 
+        self.clear_manual_disconnects_for_host(&host).await;
         if !self.pairing_transition(&attempt, PairingStage::Finished, |_| {}) {
             return Err("Connect attempt was superseded".to_string());
         }
@@ -2169,6 +2235,8 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     // SAFETY: `_` lifetime elision on `diagnostics: &Diagnostics` is
     // intentional here to keep the pub API intact.
     let manual = diagnostics.manual_disconnects.read().await.clone();
+    let manual_for_recovery = manual.clone();
+    let wireless_recovery = Arc::clone(&diagnostics.wireless_recovery);
     let wizard_active = wizard_in_progress(&diagnostics.inner.read().await.phase);
     let result = tokio::task::spawn_blocking(move || {
         let manager = AdbManager::new()?;
@@ -2181,13 +2249,78 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                 // conflict-renamed `_adb-tls-connect` instances). Reconcile
                 // them from the same service snapshot that also provides
                 // their real advertised endpoints.
-                let services = manager.mdns_services().unwrap_or_else(|e| {
+                let adb_services = manager.mdns_services().unwrap_or_else(|e| {
                     log::warn!("[ADB] mdns duplicate check: unable to list services: {e}");
                     Vec::new()
                 });
+                // Start the process-local Bonjour browse only once a wireless
+                // adb transport exists. USB-only users should not receive a
+                // macOS Local Network prompt merely because the background
+                // device refresh ran; wireless users need this independent
+                // view because adb's own mDNS cache is intermittently empty.
+                let wireless_transport_present = devices.iter().any(|device| {
+                    crate::adb::is_mdns_connect_serial(&device.serial)
+                        || crate::adb::explicit_endpoint_ip(&device.serial).is_some()
+                }) || wireless_recovery.lock().has_trusted_wireless_device();
+                let services = if wireless_transport_present {
+                    merge_mdns_services(bonjour_services_snapshot(), adb_services).services
+                } else {
+                    adb_services
+                };
                 let dropped = manager.disconnect_mdns_duplicates_with_services(&devices, &services);
                 if !dropped.is_empty() {
                     devices.retain(|d| !dropped.contains(&d.serial));
+                }
+                let recovery_plans: Vec<crate::adb::WirelessReconnectPlan> = {
+                    let mut recovery = wireless_recovery.lock();
+                    recovery.learn_transports(&devices, &services, &manual_for_recovery);
+                    recovery.plan_reconnects(
+                        &devices,
+                        &services,
+                        &manual_for_recovery,
+                        Instant::now(),
+                        crate::adb::tcp_endpoint_open,
+                    )
+                };
+                let mut recovery_changed_transports = false;
+                for plan in recovery_plans {
+                    recovery_changed_transports = true;
+                    log::info!(
+                        "[ADB] wireless self-heal: reconnecting {} at {} (attempt {}); wireless debugging often restarts on a fresh random port after a Wi-Fi roam/network change",
+                        plan.identity,
+                        plan.endpoint,
+                        plan.attempt
+                    );
+                    for serial in &plan.drop_serials {
+                        let dropped = manager.disconnect_serial(serial);
+                        if dropped.success {
+                            log::info!(
+                                "[ADB] wireless self-heal: dropped stale transport {serial}"
+                            );
+                        } else {
+                            log::trace!(
+                                "[ADB] wireless self-heal: stale transport {serial} was already gone: {}",
+                                dropped.error.unwrap_or_default()
+                            );
+                        }
+                    }
+                    let host = plan.endpoint.ip().to_string();
+                    let endpoint = plan.endpoint;
+                    let connect = manager.remote_connect(&host, endpoint.port());
+                    log_wireless_connect_result(endpoint, connect);
+                }
+                if recovery_changed_transports {
+                    match manager.list_devices() {
+                        Ok(fresh_devices) => {
+                            devices = fresh_devices;
+                            let dropped =
+                                manager.disconnect_mdns_duplicates_with_services(&devices, &services);
+                            devices.retain(|d| !dropped.contains(&d.serial));
+                        }
+                        Err(e) => {
+                            log::warn!("[ADB] wireless self-heal: unable to refresh devices: {e}");
+                        }
+                    }
                 }
                 let (_, version, _) = manager.get_adb_info();
                 (true, version, devices, services)
@@ -5096,6 +5229,268 @@ mod tests {
                 .any(|s| s.id == "cov-mdns-failure"),
             "an mdns listing failure must fall back to the plain device list: {snap:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_wireless_self_heals_port_change() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        let old_listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let new_listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let ip = std::net::Ipv4Addr::LOCALHOST;
+        let old_port = old_listener.local_addr().unwrap().port();
+        let new_port = new_listener.local_addr().unwrap().port();
+        let old_endpoint = format!("{ip}:{old_port}");
+        let new_endpoint = format!("{ip}:{new_port}");
+        let service_name = "adb-phone-heal123";
+
+        let mut devices: Vec<FakeDevice> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
+            .map(|serial| fake_device(&serial, "device"))
+            .collect();
+        devices.push(fake_device(&old_endpoint, "device"));
+        let fake = FakeAdb::start_with(devices);
+        fake.set_mdns_services(Some(format!(
+            "{service_name}\t_adb-tls-connect._tcp\t{ip}:{old_port}\n"
+        )));
+
+        let diag = test_diagnostics_quiet();
+        refresh_active_sessions(&diag).await;
+        assert!(
+            !fake.saw_request(&format!("host:connect:{old_endpoint}")),
+            "a healthy explicit transport must not be reconnected: {:?}",
+            fake.requests()
+        );
+
+        // Android restarted wireless debugging: the old random port is
+        // closed, the adb transport is offline, and the phone now advertises
+        // the same stable mDNS identity on a fresh random port.
+        drop(old_listener);
+        assert!(fake.set_device_state(&old_endpoint, "offline"));
+        fake.set_mdns_services(Some(format!(
+            "{service_name}\t_adb-tls-connect._tcp\t{ip}:{new_port}\n"
+        )));
+        refresh_active_sessions(&diag).await;
+
+        assert!(
+            fake.saw_request(&format!("host:disconnect:{old_endpoint}")),
+            "the dead fixed-endpoint transport must be dropped first: {:?}",
+            fake.requests()
+        );
+        assert!(
+            fake.saw_request(&format!("host:connect:{new_endpoint}")),
+            "the fresh advertised endpoint must be connected: {:?}",
+            fake.requests()
+        );
+        let snap = diag.build_snapshot().await;
+        assert!(
+            snap.active_sessions
+                .iter()
+                .any(|session| session.id == new_endpoint && session.online == Some(true)),
+            "the healed endpoint must be published online in the same refresh: {snap:?}"
+        );
+        assert!(
+            !snap
+                .active_sessions
+                .iter()
+                .any(|session| session.id == old_endpoint),
+            "the stale endpoint must not remain as a pending session: {snap:?}"
+        );
+        drop(new_listener);
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_wireless_self_heal_respects_manual_disconnect() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        let old_listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let new_listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let ip = std::net::Ipv4Addr::LOCALHOST;
+        let old_port = old_listener.local_addr().unwrap().port();
+        let new_port = new_listener.local_addr().unwrap().port();
+        let old_endpoint = format!("{ip}:{old_port}");
+        let new_endpoint = format!("{ip}:{new_port}");
+        let service_name = "adb-phone-manual123";
+
+        let mut devices: Vec<FakeDevice> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
+            .map(|serial| fake_device(&serial, "device"))
+            .collect();
+        devices.push(fake_device(&old_endpoint, "device"));
+        let fake = FakeAdb::start_with(devices);
+        fake.set_mdns_services(Some(format!(
+            "{service_name}\t_adb-tls-connect._tcp\t{ip}:{old_port}\n"
+        )));
+
+        let diag = test_diagnostics_quiet();
+        refresh_active_sessions(&diag).await;
+        diag.mark_manual_disconnect(&old_endpoint).await;
+
+        drop(old_listener);
+        assert!(fake.set_device_state(&old_endpoint, "offline"));
+        fake.set_mdns_services(Some(format!(
+            "{service_name}\t_adb-tls-connect._tcp\t{ip}:{new_port}\n"
+        )));
+        refresh_active_sessions(&diag).await;
+
+        assert!(
+            !fake.saw_request(&format!("host:connect:{new_endpoint}")),
+            "Kill (no reconnect) must suppress automatic healing: {:?}",
+            fake.requests()
+        );
+        assert!(
+            !fake.saw_request(&format!("host:disconnect:{old_endpoint}")),
+            "a manually disconnected stale transport must not be managed automatically: {:?}",
+            fake.requests()
+        );
+        drop(new_listener);
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_wireless_self_heal_backs_off_failed_connect() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        let old_listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let new_listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let ip = std::net::Ipv4Addr::LOCALHOST;
+        let old_port = old_listener.local_addr().unwrap().port();
+        let new_port = new_listener.local_addr().unwrap().port();
+        let old_endpoint = format!("{ip}:{old_port}");
+        let new_endpoint = format!("{ip}:{new_port}");
+        let service_name = "adb-phone-backoff123";
+
+        let mut devices: Vec<FakeDevice> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
+            .map(|serial| fake_device(&serial, "device"))
+            .collect();
+        devices.push(fake_device(&old_endpoint, "device"));
+        let fake = FakeAdb::start_with(devices);
+        fake.set_mdns_services(Some(format!(
+            "{service_name}\t_adb-tls-connect._tcp\t{ip}:{old_port}\n"
+        )));
+
+        let diag = test_diagnostics_quiet();
+        refresh_active_sessions(&diag).await;
+        drop(old_listener);
+        assert!(fake.set_device_state(&old_endpoint, "offline"));
+        fake.set_mdns_services(Some(format!(
+            "{service_name}\t_adb-tls-connect._tcp\t{ip}:{new_port}\n"
+        )));
+        fake.set_connect_reply(Some(format!("cannot connect to {new_endpoint}\n")));
+
+        refresh_active_sessions(&diag).await;
+        refresh_active_sessions(&diag).await;
+
+        let connect_request = format!("host:connect:{new_endpoint}");
+        let attempts = fake
+            .requests()
+            .iter()
+            .filter(|request| *request == &connect_request)
+            .count();
+        assert_eq!(
+            attempts,
+            1,
+            "the same failed endpoint must be rate-limited across immediate refreshes: {:?}",
+            fake.requests()
+        );
+        assert!(
+            !fake
+                .devices()
+                .iter()
+                .any(|device| device.serial == new_endpoint),
+            "the overridden failure reply must not register the endpoint: {:?}",
+            fake.devices()
+        );
+        drop(new_listener);
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_wireless_self_heal_tolerates_disconnect_and_relist_errors() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        let old_listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let new_listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let ip = std::net::Ipv4Addr::LOCALHOST;
+        let old_port = old_listener.local_addr().unwrap().port();
+        let new_port = new_listener.local_addr().unwrap().port();
+        let old_endpoint = format!("{ip}:{old_port}");
+        let new_endpoint = format!("{ip}:{new_port}");
+        let service_name = "adb-phone-errors123";
+
+        let mut devices: Vec<FakeDevice> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
+            .map(|serial| fake_device(&serial, "device"))
+            .collect();
+        devices.push(fake_device(&old_endpoint, "device"));
+        let fake = FakeAdb::start_with(devices);
+        fake.set_mdns_services(Some(format!(
+            "{service_name}	_adb-tls-connect._tcp	{ip}:{old_port}
+"
+        )));
+
+        let diag = test_diagnostics_quiet();
+        refresh_active_sessions(&diag).await;
+        drop(old_listener);
+        assert!(fake.set_device_state(&old_endpoint, "offline"));
+        fake.set_mdns_services(Some(format!(
+            "{service_name}	_adb-tls-connect._tcp	{ip}:{new_port}
+"
+        )));
+        fake.set_disconnect_fail(Some("stale transport already gone".to_string()));
+        fake.fail_devices_on_request(&format!("host:connect:{new_endpoint}"));
+
+        refresh_active_sessions(&diag).await;
+
+        assert!(fake.saw_request(&format!("host:disconnect:{old_endpoint}")));
+        assert!(fake.saw_request(&format!("host:connect:{new_endpoint}")));
+        drop(new_listener);
+    }
+
+    #[tokio::test]
+    async fn clear_manual_disconnects_for_host_clears_correlated_markers() {
+        let ip = std::net::Ipv4Addr::LOCALHOST;
+        let endpoint = format!("{ip}:41001");
+        let identity = "adb-phone-clear123";
+        let services = vec![crate::adb::MdnsService {
+            name: identity.to_string(),
+            reg_type: "_adb-tls-connect._tcp".to_string(),
+            addr: std::net::SocketAddrV4::new(ip, 41001),
+        }];
+        let devices = vec![crate::adb::AdbDevice {
+            serial: endpoint.clone(),
+            state: "device".to_string(),
+            product: None,
+            model: None,
+            device: None,
+        }];
+        let moved_ip = std::net::Ipv4Addr::new(127, 0, 0, 2);
+        let diag = test_diagnostics_quiet();
+        {
+            let mut recovery = diag.wireless_recovery.lock();
+            recovery.learn_transports(&devices, &services, &HashSet::new());
+            recovery.learn_endpoint_services(
+                moved_ip,
+                &[crate::adb::MdnsService {
+                    addr: std::net::SocketAddrV4::new(moved_ip, 41002),
+                    ..services[0].clone()
+                }],
+            );
+        }
+
+        diag.mark_manual_disconnect(&endpoint).await;
+        diag.mark_manual_disconnect(&format!("{identity} (2)._adb-tls-connect._tcp"))
+            .await;
+        diag.mark_manual_disconnect("192.0.2.99:5555").await;
+        diag.clear_manual_disconnects_for_host("not-an-ipv4-host")
+            .await;
+        assert!(diag.manual_disconnects().await.contains(&endpoint));
+        diag.clear_manual_disconnects_for_host(&moved_ip.to_string())
+            .await;
+
+        let manual = diag.manual_disconnects().await;
+        assert!(!manual.contains(&endpoint));
+        assert!(!manual.iter().any(|serial| serial.contains(identity)));
+        assert!(manual.contains("192.0.2.99:5555"));
     }
 
     #[tokio::test]

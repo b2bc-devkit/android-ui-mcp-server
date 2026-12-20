@@ -176,6 +176,10 @@ struct FakeState {
     /// `serial` is removed from `devices` synchronously — before dispatch —
     /// so the client's next request already sees the device gone.
     request_hooks: Vec<(String, String)>,
+    /// Request needles that flip `devices_fail` synchronously when observed.
+    request_fail_devices_hooks: Vec<String>,
+    /// Request-level failure for `host:disconnect:*` (`FAIL`+msg).
+    disconnect_fail: Option<String>,
     /// Body returned for `host:connect:*` (default: success + adds device).
     connect_reply: Option<String>,
     /// Artificial delay before the `host:connect:*` body is written.
@@ -268,6 +272,8 @@ impl FakeAdb {
             forwards: Vec::new(),
             requests: Vec::new(),
             request_hooks: Vec::new(),
+            request_fail_devices_hooks: Vec::new(),
+            disconnect_fail: None,
             connect_reply: None,
             connect_delay: Duration::ZERO,
             pair_reply: None,
@@ -353,6 +359,14 @@ impl FakeAdb {
             .push((needle.to_string(), serial.to_string()));
     }
 
+    /// Make the first recorded request containing `needle` flip device-list
+    /// failures synchronously, so the *next* request observes them.
+    pub fn fail_devices_on_request(&self, needle: &str) {
+        lock_state(&self.state)
+            .request_fail_devices_hooks
+            .push(needle.to_string());
+    }
+
     /// Change a device's connection state (`device`, `offline`, ...).
     /// Returns `false` when the serial is unknown.
     pub fn set_device_state(&self, serial: &str, state: &str) -> bool {
@@ -419,6 +433,12 @@ impl FakeAdb {
     /// the client rejects). `None` restores the default success behaviour.
     pub fn set_connect_reply(&self, reply: Option<String>) {
         lock_state(&self.state).connect_reply = reply;
+    }
+
+    /// Make `host:disconnect:*` fail at request level (`FAIL`+msg). `None`
+    /// restores the default success behavior.
+    pub fn set_disconnect_fail(&self, msg: Option<String>) {
+        lock_state(&self.state).disconnect_fail = msg;
     }
 
     /// Delay the `host:connect:*` body — lets cancellation tests observe the
@@ -691,6 +711,13 @@ fn handle_conn(mut stream: TcpStream, state: Arc<Mutex<FakeState>>, shutdown: Ar
             for serial in removals {
                 st.devices.retain(|d| d.serial != serial);
             }
+            if st
+                .request_fail_devices_hooks
+                .iter()
+                .any(|needle| request.contains(needle))
+            {
+                st.devices_fail = true;
+            }
         }
 
         if !dispatch(&mut stream, &state, &shutdown, &mut selected, &request) {
@@ -762,6 +789,10 @@ fn dispatch(
         return write_okay_body(stream, b"cannot connect\n").is_ok();
     }
     if let Some(addr) = request.strip_prefix("host:disconnect:") {
+        let disconnect_fail = lock_state(state).disconnect_fail.clone();
+        if let Some(msg) = disconnect_fail {
+            return write_fail(stream, &msg).is_ok();
+        }
         let serial = addr.to_string();
         {
             let mut st = lock_state(state);

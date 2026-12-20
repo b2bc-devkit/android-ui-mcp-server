@@ -1237,6 +1237,10 @@ pub(crate) async fn ui_command_inner(
                     return Err("Invalid endpoint port".to_string());
                 };
                 let _ = AdbManager::new()?.remote_connect(host, port);
+                state
+                    .diagnostics
+                    .clear_manual_disconnects_for_host(host)
+                    .await;
             } else {
                 let _ = AdbManager::new()?.reconnect_offline();
             }
@@ -1265,6 +1269,10 @@ pub(crate) async fn ui_command_inner(
             if !result.success {
                 return Err(result.error.unwrap_or("connect failed".to_string()));
             }
+            state
+                .diagnostics
+                .clear_manual_disconnects_for_host(&host)
+                .await;
             Ok(serde_json::json!({ "success": true, "message": "Connected" }))
         }
         "uiautomator.status" => {

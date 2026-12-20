@@ -91,6 +91,12 @@ pub fn is_valid_serial(serial: &str) -> bool {
     !serial.is_empty() && !serial.chars().any(char::is_control)
 }
 
+/// The mDNS instance name embedded in an auto-connected wireless transport
+/// serial, without the `_adb-tls-connect` registration-type suffix.
+pub(crate) fn mdns_connect_instance(serial: &str) -> Option<&str> {
+    serial.strip_suffix(MDNS_CONNECT_SUFFIX)
+}
+
 /// Parse the `host:devices-l` reply body into [`AdbDevice`]s.
 ///
 /// Deliberately lenient — `adb_client`'s `DeviceLong` regex hard-fails the
@@ -252,7 +258,7 @@ fn take_field_value<'a>(value: &'a str, markers: &[&str]) -> (String, &'a str) {
 /// `Some(ip)` when `serial` is an explicit `IPv4:port` adb endpoint — the
 /// serial adb assigns to `adb connect ip:port`. mDNS serials
 /// (`adb-…​._adb-tls-connect._tcp`) and USB/emulator serials return `None`.
-fn explicit_endpoint_ip(serial: &str) -> Option<Ipv4Addr> {
+pub(crate) fn explicit_endpoint_ip(serial: &str) -> Option<Ipv4Addr> {
     let (host, port) = serial.rsplit_once(':')?;
     if port.parse::<u16>().is_err() {
         return None;
@@ -273,7 +279,7 @@ fn mdns_name_matches(name: &str, instance: &str) -> bool {
 
 /// Whether the instance carries Bonjour's conflict-renaming suffix
 /// (`name (2)`). Only used as a tie-breaker; reachability decides first.
-fn has_mdns_conflict_suffix(instance: &str) -> bool {
+pub(crate) fn has_mdns_conflict_suffix(instance: &str) -> bool {
     let Some(without_paren) = instance.strip_suffix(')') else {
         return false;
     };
@@ -290,7 +296,7 @@ pub(crate) fn mdns_connect_endpoint(
     services: &[MdnsService],
     serial: &str,
 ) -> Option<SocketAddrV4> {
-    let instance = serial.strip_suffix(MDNS_CONNECT_SUFFIX)?;
+    let instance = mdns_connect_instance(serial)?;
     services
         .iter()
         .find(|service| {

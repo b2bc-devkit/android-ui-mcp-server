@@ -43,7 +43,6 @@ export function useSessions(
   onDisconnectAgent: (agentId: string) => Promise<void>;
   onReconnectSession: (sessionId: string) => Promise<void>;
   onKillSession: (sessionId: string) => Promise<void>;
-  onKillAndNoReconnectSession: (sessionId: string) => Promise<void>;
 } {
   const [sessionActionInFlight, setSessionActionInFlight] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -183,39 +182,14 @@ export function useSessions(
   };
 
   /**
-   * Forcefully kill a specific session by id. Removes the matching session
-   * from the local snapshot optimistically, then reports the result via the
-   * manual status banner.
+   * Forcefully kill a specific session by id AND mark it as manually
+   * disconnected so the auto-detection loop won't re-add it when the device
+   * reappears.
    *
    * @param sessionId - The id of the session to kill.
    */
   const onKillSession = async (sessionId: string) => {
     const actionKey = `kill:${sessionId}`;
-    setSessionActionInFlight(actionKey);
-    try {
-      await postJson('/control/session/kill', { id: sessionId });
-      if (mountedRef.current) {
-        setSnapshot((prev) => ({
-          ...prev,
-          activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId),
-        }));
-        showInfo(t('killSessionRequested'));
-      }
-    } catch (error) {
-      if (mountedRef.current) showError(String(error), error, { t });
-    } finally {
-      if (mountedRef.current) setSessionActionInFlight(null);
-    }
-  };
-
-  /**
-   * Forcefully kill a session AND mark it as manually disconnected so the
-   * auto-detection loop won't re-add it when the device reappears.
-   *
-   * @param sessionId - The id of the session to kill permanently.
-   */
-  const onKillAndNoReconnectSession = async (sessionId: string) => {
-    const actionKey = `kill-nr:${sessionId}`;
     setSessionActionInFlight(actionKey);
     // Optimistically mark the session as offline + manually disconnected so
     // the auto-detection loop won't re-add it when the device reappears. The
@@ -236,13 +210,10 @@ export function useSessions(
       }));
     }
     try {
-      await postJson('/control/session/kill-no-reconnect', { id: sessionId });
-      if (mountedRef.current) showInfo(t('killAndNoReconnectRequested'));
+      await postJson('/control/session/kill', { id: sessionId });
+      if (mountedRef.current) showInfo(t('killSessionRequested'));
     } catch (error) {
-      // The server may have dropped the HTTP connection (e.g. adb reconnect
-      // offline can briefly disrupt the ADB daemon). Revert the optimistic
-      // flag so the session isn't stuck in a manually-disconnected state if
-      // the kill actually failed.
+      // Revert the optimistic manual-disconnect flag if the kill failed.
       if (mountedRef.current) {
         setSnapshot((prev) => ({
           ...prev,
@@ -264,6 +235,5 @@ export function useSessions(
     onDisconnectAgent,
     onReconnectSession,
     onKillSession,
-    onKillAndNoReconnectSession,
   };
 }

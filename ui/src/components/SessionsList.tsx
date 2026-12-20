@@ -28,8 +28,6 @@ export interface SessionsListProps {
   onReconnectSession: (id: string) => void;
   /** Callback invoked when the user clicks "kill" for a session. */
   onKillSession: (id: string) => void;
-  /** Callback invoked when the user clicks "kill and don't reconnect" for a session. */
-  onKillAndNoReconnectSession: (id: string) => void;
   /** Serials currently mirrored in the Live Preview (selection highlight). */
   previewSerials: string[];
   /** Open a session's device in the Live Preview. */
@@ -53,7 +51,6 @@ export const SessionsList = memo(({
   onDisconnectSession,
   onReconnectSession,
   onKillSession,
-  onKillAndNoReconnectSession,
   previewSerials,
   onPreviewSession,
   collapsed,
@@ -87,7 +84,6 @@ export const SessionsList = memo(({
             onDisconnectSession={onDisconnectSession}
             onReconnectSession={onReconnectSession}
             onKillSession={onKillSession}
-            onKillAndNoReconnectSession={onKillAndNoReconnectSession}
             previewing={session.serial != null && previewSerials.includes(session.serial)}
             onPreviewSession={onPreviewSession}
           />

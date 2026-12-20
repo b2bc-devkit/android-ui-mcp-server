@@ -5335,7 +5335,7 @@ mod tests {
 
         assert!(
             !fake.saw_request(&format!("host:connect:{new_endpoint}")),
-            "Kill (no reconnect) must suppress automatic healing: {:?}",
+            "Kill must suppress automatic healing: {:?}",
             fake.requests()
         );
         assert!(

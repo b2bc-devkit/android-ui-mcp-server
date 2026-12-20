@@ -165,7 +165,7 @@ fn device_matches_identity(
 ///
 /// Endpoint markers apply to the whole IPv4 host, not merely one random
 /// port: wireless debugging randomizes the port on every restart, so exact
-/// endpoint matching would make "Kill (no reconnect)" ineffective. mDNS
+/// endpoint matching would make "Kill" ineffective. mDNS
 /// markers apply by canonical identity, including conflict-renamed aliases.
 fn manual_blocks_identity(
     manual_disconnects: &HashSet<String>,

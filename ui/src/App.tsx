@@ -924,7 +924,6 @@ export function App() {
           onDisconnectSession={sessions.onDisconnectSession}
           onReconnectSession={sessions.onReconnectSession}
           onKillSession={sessions.onKillSession}
-          onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
           previewSerials={livePreviewSerials}
           onPreviewSession={onPreviewDevice}
           collapsed={!!collapsedSections.sessions}

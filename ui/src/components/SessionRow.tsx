@@ -38,10 +38,8 @@ export interface SessionRowProps {
   onDisconnectSession: (id: string) => void;
   /** Reconnect a dropped session. */
   onReconnectSession: (id: string) => void;
-  /** Kill the session's device connection. */
-  onKillSession: (id: string) => void;
   /** Kill the session and disable auto-reconnect. */
-  onKillAndNoReconnectSession: (id: string) => void;
+  onKillSession: (id: string) => void;
   /** Open the session's device in the Live Preview. */
   onPreviewSession: (serial: string) => void;
 }
@@ -60,13 +58,11 @@ export function SessionRow({
   onDisconnectSession,
   onReconnectSession,
   onKillSession,
-  onKillAndNoReconnectSession,
   onPreviewSession,
 }: SessionRowProps): React.ReactElement {
   const disconnectKey = `disconnect:${session.id}`;
   const reconnectKey = `reconnect:${session.id}`;
   const killKey = `kill:${session.id}`;
-  const killNrKey = `kill-nr:${session.id}`;
   const isWifi = session.transport === 'wifi';
   const isEmu = session.isEmulator === true;
   const transportLabel = isEmu ? t('emulator') : isWifi ? t('wifi') : t('usb');
@@ -176,11 +172,6 @@ export function SessionRow({
     onKillSession(session.id);
   }, [session.id, onKillSession]);
 
-  const onKillAndNoReconnectClick = useCallback(() => {
-    console.debug('[SessionRow] action: kill and no reconnect session: ', session.id);
-    onKillAndNoReconnectSession(session.id);
-  }, [session.id, onKillAndNoReconnectSession]);
-
   const onPreviewClick = useCallback(() => {
     console.debug('[SessionRow] action: preview session: ', session.serial);
     if (session.serial) onPreviewSession(session.serial);
@@ -205,12 +196,6 @@ export function SessionRow({
         icon: <Codicon name="error" />,
         danger: true,
       },
-      {
-        key: 'kill-nr',
-        label: t('killAndNoReconnect'),
-        icon: <Codicon name="chrome-close" />,
-        danger: true,
-      },
     ],
     [t],
   );
@@ -220,17 +205,15 @@ export function SessionRow({
       if (key === 'reconnect') onReconnectClick();
       else if (key === 'disconnect') onDisconnectClick();
       else if (key === 'kill') onKillClick();
-      else if (key === 'kill-nr') onKillAndNoReconnectClick();
     },
-    [onReconnectClick, onDisconnectClick, onKillClick, onKillAndNoReconnectClick],
+    [onReconnectClick, onDisconnectClick, onKillClick],
   );
 
   const busy = sessionActionInFlight !== null;
   const busyAny =
     sessionActionInFlight === reconnectKey ||
     sessionActionInFlight === disconnectKey ||
-    sessionActionInFlight === killKey ||
-    sessionActionInFlight === killNrKey;
+    sessionActionInFlight === killKey;
 
   return (
     <div className={`session-row-wrap${previewing ? ' is-previewing' : ''}`}>

@@ -190,9 +190,9 @@ invoke('ui_command', { request: { operation: "...", payload: { ... } } })
 
 | Operation | Payload | Returns | Description |
 |-----------|---------|---------|-------------|
-| `control.session.disconnect` / `control.session.kill` | `{ id: string }` | `{ success }` | Disconnect a specific ADB session (`host:port`). |
+| `control.session.disconnect` | `{ id: string }` | `{ success }` | Disconnect a specific ADB session (`host:port`) without suppressing rediscovery. |
 | `control.session.reconnect` | `{ id: string }` | `{ success }` | Reconnect a disconnected session. |
-| `control.session.kill_no_reconnect` | `{ id: string }` | `{ success }` | Kill session and mark as manually disconnected (prevents auto-reconnect). |
+| `control.session.kill` | `{ id: string }` | `{ success }` | Kill session and mark as manually disconnected (prevents auto-reconnect). `control.session.kill_no_reconnect` is a legacy alias. |
 | `control.session.reconnect_endpoint` | `{ connectIp: string, connectPort: number }` | `{ success, message }` | Reconnect to a specific IP:port endpoint. |
 | `agent.disconnect` / `control.agent.disconnect` | `{ id: string }` | `{ success }` | Disconnect an AI agent from the MCP server. |
 

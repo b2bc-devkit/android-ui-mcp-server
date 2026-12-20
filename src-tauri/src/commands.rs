@@ -1219,7 +1219,7 @@ pub(crate) async fn ui_command_inner(
             state.diagnostics.remove_ai_agent(&id).await;
             Ok(serde_json::json!({ "success": true }))
         }
-        "control.session.disconnect" | "control.session.kill" => {
+        "control.session.disconnect" => {
             let id = text(&payload, "id")?;
             if let Some((host, port)) = id.rsplit_once(':') {
                 let Ok(port) = port.parse::<u16>() else {
@@ -1247,7 +1247,9 @@ pub(crate) async fn ui_command_inner(
             state.diagnostics.clear_manual_disconnect(&id).await;
             Ok(serde_json::json!({ "success": true }))
         }
-        "control.session.kill_no_reconnect" => {
+        // `kill_no_reconnect` remains as a compatibility alias for the UI
+        // operation that existed before Kill became no-reconnect by default.
+        "control.session.kill" | "control.session.kill_no_reconnect" => {
             let id = text(&payload, "id")?;
             state.diagnostics.mark_manual_disconnect(&id).await;
             if let Some((host, port)) = id.rsplit_once(':') {
@@ -1256,6 +1258,7 @@ pub(crate) async fn ui_command_inner(
                 };
                 let _ = AdbManager::new()?.remote_disconnect(host, port);
             }
+            state.diagnostics.log(format!("Session disconnected: {id}"));
             Ok(serde_json::json!({ "success": true }))
         }
         "control.session.reconnect_endpoint" => {
@@ -3053,7 +3056,7 @@ mod tests {
                 "Invalid endpoint port",
             ),
             (
-                "control.session.kill_no_reconnect",
+                "control.session.kill",
                 serde_json::json!({"id":"host:notaport"}),
                 "Invalid endpoint port",
             ),
@@ -3265,7 +3268,33 @@ mod tests {
             ui_command_inner(&runtime, ui_req(op, serde_json::json!({"id": id})))
                 .await
                 .expect(&msg);
+            if op == "control.session.disconnect" && id == "192.168.1.10:5555" {
+                assert!(
+                    !runtime.diagnostics.manual_disconnects().await.contains(id),
+                    "plain Disconnect must not suppress rediscovery"
+                );
+            }
+            if op == "control.session.kill" {
+                assert!(
+                    runtime.diagnostics.manual_disconnects().await.contains(id),
+                    "Kill must default to manual disconnect/no-reconnect"
+                );
+            }
+            if op == "control.session.reconnect" && id == "192.168.1.10:5555" {
+                assert!(
+                    !runtime.diagnostics.manual_disconnects().await.contains(id),
+                    "explicit reconnect must clear the manual-disconnect marker"
+                );
+            }
         }
+        assert!(
+            runtime
+                .diagnostics
+                .manual_disconnects()
+                .await
+                .contains("192.168.1.10:5555"),
+            "the legacy kill_no_reconnect alias must retain the same behavior"
+        );
         ui_command_inner(
             &runtime,
             ui_req(
@@ -3404,8 +3433,8 @@ mod tests {
     /// `AdbResult::err` → `Err(...)` arms that need a *dead* server:
     /// `ANDROID_MCP_ADB_PORT=1` points every adb_client call at a closed
     /// port so connects fail fast. `wizard.pair_manual`'s invalid-IPv4 arm
-    /// fails before any I/O; the bare-serial `kill_no_reconnect` covers
-    /// the no-colon `if let` skip.
+    /// fails before any I/O; the bare-serial `kill` aliases cover the
+    /// no-colon `if let` skip.
     #[tokio::test]
     async fn ui_command_inner_adb_error_arms() {
         let _adb_guard = adb_test_lock();

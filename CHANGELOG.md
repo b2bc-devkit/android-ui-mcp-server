@@ -5,7 +5,7 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.2.16] — 2026-12-20
 
 ### Added
 - **Schema-driven tool reference generation.** `npm run tool-docs` exports the
@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enum values can no longer drift from `input_schema()`.
 
 ### Fixed
+- **Wireless ADB sessions heal themselves after Wi-Fi roaming.** Android
+  wireless debugging restarts its TLS listener on a fresh random port when the
+  phone changes networks, previously leaving the host transport offline until
+  it was reconnected by hand. The app now correlates trusted explicit and
+  mDNS transports with the phone's stable wireless-debugging identity, probes
+  freshly advertised endpoints before use, drops dead transports and
+  reconnects with bounded backoff. Recovery is limited to devices the host
+  has already trusted; a manually disconnected device stays disconnected
+  until the user deliberately reconnects that physical host.
 - **Tool parameter documentation now matches the real MCP schemas.** The
   generated tables removed 180 rows for long-deleted arguments and added 79
   missing rows across the English reference set, while preserving existing

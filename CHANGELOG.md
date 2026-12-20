@@ -5,6 +5,17 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.17] — 2026-12-20
+
+### Changed
+- **Session Kill now always means no automatic reconnect.** The duplicate
+  "Kill (no reconnect)" menu action is gone. Kill marks the session as
+  manually disconnected before dropping it, so wireless self-healing will
+  not rediscover the device until the user reconnects it deliberately;
+  Disconnect remains the temporary action that does not suppress
+  rediscovery. The old IPC operation name remains accepted as a
+  compatibility alias.
+
 ## [3.2.16] — 2026-12-20
 
 ### Added

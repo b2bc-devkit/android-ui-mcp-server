@@ -318,8 +318,11 @@ impl WirelessRecoveryState {
                 associated_ips.extend(learned_ips.iter().copied());
             }
 
-            let trusted = self.instance_ips.contains_key(&identity)
-                || associated_ips.iter().any(|ip| self.known_ips.contains(ip));
+            // A previously trusted IP address alone is not proof of identity:
+            // DHCP can hand it to a different device while the original phone
+            // is away. Recovery requires the stable wireless-debugging
+            // instance to have been correlated with a host-side transport.
+            let trusted = self.instance_ips.contains_key(&identity);
             if !trusted || manual_blocks_identity(manual_disconnects, &identity, &associated_ips) {
                 continue;
             }
@@ -480,6 +483,30 @@ mod tests {
             &manual,
             Instant::now(),
             open_only(HashSet::from([40000, 40001])),
+        );
+
+        assert_eq!(plans, Vec::new());
+    }
+
+    #[test]
+    fn trusted_ip_alone_does_not_trust_an_uncorrelated_advertisement() {
+        let ip = test_ip();
+        let mut state = WirelessRecoveryState::default();
+        let manual = HashSet::new();
+        state.learn_transports(&[device(&format!("{ip}:5555"), "device")], &[], &manual);
+        assert!(state.has_trusted_wireless_device());
+
+        // The explicit transport disappeared before any mDNS advertisement
+        // could be correlated with it. Even though this advertiser reuses the
+        // same IPv4 address (possible after DHCP reassignment), its stable
+        // identity was never represented by a host-side adb transport.
+        let services = vec![service("adb-stranger-dhcp123", ip, 40001)];
+        let plans = state.plan_reconnects(
+            &[],
+            &services,
+            &manual,
+            Instant::now(),
+            open_only(HashSet::from([40001])),
         );
 
         assert_eq!(plans, Vec::new());

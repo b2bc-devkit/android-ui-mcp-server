@@ -98,7 +98,7 @@
   min-width: 28px;
   height: 28px;
   padding: 0;
-  border: none;
+  border: none !important;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);

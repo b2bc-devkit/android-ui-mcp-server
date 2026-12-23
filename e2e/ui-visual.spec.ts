@@ -101,6 +101,9 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   expect(await computedStyle(page, '.statusbar', 'border-top-width')).toBe('0px');
 
   // Strict border policy across the primary chrome: tonal separation only.
+  // Hover a rail button deliberately — even Ant Design's hover state must
+  // stay borderless instead of only passing when the pointer is elsewhere.
+  await page.locator('.dock-strip-btn').first().hover();
   const structuralBorderAudit = await page.evaluate(() => {
     const selectors = [
       '.topbar',

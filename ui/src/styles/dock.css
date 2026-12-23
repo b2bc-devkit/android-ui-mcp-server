@@ -201,7 +201,7 @@ html.dock-drag-active * {
 }
 
 /* LG activity-rail icon: 18px glyph in a 34px square hit target. */
-.dock-strip-btn.icon-btn {
+.dock-strip-btn.icon-btn.ant-btn {
   width: 34px;
   min-width: 34px;
   height: 34px;
@@ -209,17 +209,17 @@ html.dock-drag-active * {
   color: var(--text-muted);
 }
 
-.dock-strip-btn.icon-btn .codicon {
+.dock-strip-btn.icon-btn.ant-btn .codicon {
   font-size: 18px;
 }
 
-.dock-strip-btn.icon-btn:hover:not(:disabled) {
+.dock-strip-btn.icon-btn.ant-btn:hover:not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-surface-hover);
 }
 
 /* Active rail tab: tonal fill alone — no extra edge indicator. */
-.dock-strip-btn.icon-btn.is-active {
+.dock-strip-btn.icon-btn.ant-btn.is-active {
   background: var(--bg-surface-active);
   color: var(--text-primary);
 }

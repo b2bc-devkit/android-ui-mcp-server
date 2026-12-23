@@ -5,6 +5,29 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] — 2026-12-23
+
+### Changed
+- **Edge strip buttons toggle individual tool islands.** Clicking the active
+  square rail button now hides only that tool island instead of collapsing
+  the entire left or right column; sibling islands stay visible and each
+  island can be reopened independently. Whole-column collapse remains
+  available by dragging the column separator to zero or through the pane
+  commands.
+- **Rail-to-island spacing matches the canvas gutters.** Square edge-strip
+  buttons use their intended 34px hit target again and sit exactly one 6px
+  gutter away from the neighboring tool island, matching the spacing between
+  islands.
+
+### Fixed
+- **Icon buttons remain borderless on hover.** The shared icon-button override
+  now wins over Ant Design's hover border shorthand, keeping the tonal-island
+  chrome free of layout-affecting borders.
+- **Scoop update checks no longer flash a PowerShell window on Windows.**
+  The GUI app now starts its background update-check command with
+  `CREATE_NO_WINDOW`, so starting the server from an AI chat no longer opens
+  a visible console.
+
 ## [3.2.17] — 2026-12-20
 
 ### Changed

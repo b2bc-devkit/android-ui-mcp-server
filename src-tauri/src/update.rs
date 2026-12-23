@@ -104,7 +104,7 @@ struct ProcessCommandRunner;
 
 impl UpdateCommandRunner for ProcessCommandRunner {
     fn run(&self, spec: &UpdateCommandSpec) -> Result<UpdateCommandOutput, String> {
-        let output = std::process::Command::new(&spec.program)
+        let output = mcp_server::process::silent_command(&spec.program)
             .args(&spec.args)
             .envs(spec.env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::null())

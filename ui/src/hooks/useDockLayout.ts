@@ -1,7 +1,7 @@
 /**
- * `useDockLayout` — owns the section → dock-zone assignment, the active tab
- * per tabbed corner panel, the in-flight drag state, the collapsed state of
- * the left/right columns, and `localStorage` persistence of all of it.
+ * `useDockLayout` — owns the section → dock-zone assignment, the open tool
+ * island per tabbed corner panel, the in-flight drag state, the collapsed
+ * state of the left/right columns, and `localStorage` persistence of all of it.
  */
 
 import type React from 'react';
@@ -73,14 +73,17 @@ function loadPersistedColumns(): Set<DockSide> {
 }
 
 /** Loads persisted per-panel active tabs, dropping invalid entries. */
-function loadPersistedTabs(): Record<string, string> {
+function loadPersistedTabs(): Record<string, string | null> {
   try {
     const raw = window.localStorage.getItem(TABS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const tabs: Record<string, string> = {};
+    const tabs: Record<string, string | null> = {};
     for (const [zone, id] of Object.entries(parsed)) {
-      if (VALID_PANEL_ZONES.has(zone as DockPanelZone) && typeof id === 'string') {
+      if (
+        VALID_PANEL_ZONES.has(zone as DockPanelZone) &&
+        (typeof id === 'string' || id === null)
+      ) {
         tabs[zone] = id;
       }
     }
@@ -95,10 +98,10 @@ export interface DockLayoutState extends DockHandlers {
   layout: DockLayout;
   /** Side columns currently collapsed to their edge icon strips. */
   collapsedColumns: ReadonlySet<DockSide>;
-  /** Persisted manual active-tab choice per panel zone. */
-  activeTabs: Record<string, string>;
-  /** Remember which section a tabbed panel shows. */
-  setActiveTab: (zone: DockPanelZone, id: string) => void;
+  /** Persisted manual active-tab choice per panel zone (`null` = tool island hidden). */
+  activeTabs: Record<string, string | null>;
+  /** Remember which section a tabbed panel shows, or hide it with `null`. */
+  setActiveTab: (zone: DockPanelZone, id: string | null) => void;
   /** Whether a side column is collapsed to its icon strip. */
   isColumnCollapsed: (side: DockSide) => boolean;
   /** Explicitly set a column's collapsed state. */
@@ -119,7 +122,7 @@ export interface DockLayoutState extends DockHandlers {
 export function useDockLayout(): DockLayoutState {
   const [layout, setLayout] = useState<DockLayout>(loadPersistedLayout);
   const [collapsedColumns, setCollapsedColumns] = useState<Set<DockSide>>(loadPersistedColumns);
-  const [activeTabs, setActiveTabs] = useState<Record<string, string>>(loadPersistedTabs);
+  const [activeTabs, setActiveTabs] = useState<Record<string, string | null>>(loadPersistedTabs);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [hoverZone, setHoverZone] = useState<DockZone | null>(null);
   const pendingRef = useRef<{
@@ -160,7 +163,7 @@ export function useDockLayout(): DockLayoutState {
     setDraggingId(null);
   }, []);
 
-  const setActiveTab = useCallback((zone: DockPanelZone, id: string) => {
+  const setActiveTab = useCallback((zone: DockPanelZone, id: string | null) => {
     setActiveTabs((prev) => (prev[zone] === id ? prev : { ...prev, [zone]: id }));
   }, []);
 

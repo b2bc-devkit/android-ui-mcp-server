@@ -5,8 +5,9 @@
  * the column is collapsed it is the only thing visible; when expanded it
  * sits alongside the two tabbed panels. Icons are grouped per panel — the
  * top panel's icons at the top of the strip, the bottom panel's pushed to
- * the bottom — and each icon acts as a tab: clicking it switches that
- * panel's visible section (or expands a collapsed column).
+ * the bottom — and each icon acts as that tool island's visibility toggle:
+ * clicking it opens/switches to the island, while clicking the active icon
+ * hides only that island (collapsed columns first expand).
  *
  * During a dock drag every other panel's group appends a dashed drop slot
  * after its last icon and the whole group is a drop target — hovering its
@@ -32,7 +33,7 @@ export interface DockStripGroup {
   zone: DockPanelZone;
   /** Section ids docked in the panel, in canonical order. */
   ids: string[];
-  /** The panel's currently visible section (null when empty). */
+  /** The panel's currently visible section (`null` when empty or hidden). */
   activeId: string | null;
 }
 

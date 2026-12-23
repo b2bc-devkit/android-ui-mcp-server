@@ -76,6 +76,27 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   expect(separatorWidths.length).toBeGreaterThan(0);
   expect(Math.min(...separatorWidths)).toBe(6);
 
+  // Rail buttons use the same 6px canvas gutter as neighbouring islands:
+  // exactly one gutter between a square button and its adjacent tool panel.
+  const railSpacing = await page.evaluate(() => {
+    const leftButton = document.querySelector('.dock-strip-left .dock-strip-btn');
+    const leftPane = document.querySelector('.pane-left');
+    const rightButton = document.querySelector('.dock-strip-right .dock-strip-btn');
+    const rightPane = document.querySelector('.dock-panel-right');
+    if (!leftButton || !leftPane || !rightButton || !rightPane) return null;
+    const lb = leftButton.getBoundingClientRect();
+    const lp = leftPane.getBoundingClientRect();
+    const rb = rightButton.getBoundingClientRect();
+    const rp = rightPane.getBoundingClientRect();
+    return {
+      left: lp.left - (lb.left + lb.width),
+      right: rb.left - (rp.left + rp.width),
+    };
+  });
+  expect(railSpacing).not.toBeNull();
+  expect(Math.round(railSpacing?.left ?? -1)).toBe(6);
+  expect(Math.round(railSpacing?.right ?? -1)).toBe(6);
+
   // The bottom status bar is canvas-native — no top hairline.
   expect(await computedStyle(page, '.statusbar', 'border-top-width')).toBe('0px');
 
@@ -221,13 +242,17 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
       .toBe(true);
   }
 
-  // ── Left pane collapse via strip icon → IntelliJ edge icon strip ─────
-  // Sessions is the active top-left tab here (activated above), so clicking
-  // its strip icon collapses the column; clicking again expands it back.
+  // ── Left island visibility via strip icon ────────────────────────────
+  // Sessions is the active top-left island here (activated above), so
+  // clicking its strip icon hides only that island; the bottom-left island
+  // and the column itself remain visible. Clicking again restores it.
   await page.locator('[data-testid="dock-strip-sessions"]').click();
-  await expect(page.locator('.pane-left')).toHaveCount(0);
+  await expect(page.locator('.dock-panel-leftTop')).toHaveCount(0);
+  await expect(page.locator('.dock-panel-leftBottom')).toHaveCount(1);
+  await expect(page.locator('.pane-left')).toHaveCount(1);
   await expect(page.locator('.dock-strip-left')).toHaveCount(1);
   await page.locator('[data-testid="dock-strip-sessions"]').click();
+  await expect(page.locator('.dock-panel-leftTop')).toHaveCount(1);
   await expect
     .poll(async () => {
       const box = await page.locator('.pane-left').boundingBox();
@@ -235,11 +260,14 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
     })
     .toBeGreaterThan(200);
 
-  // ── Right pane collapse via strip icon ───────────────────────────────
+  // ── Right island visibility via strip icon ───────────────────────────
   await page.locator('[data-testid="dock-strip-emulators"]').click();
-  await expect(page.locator('.dock-panel-right')).toHaveCount(0);
+  await expect(page.locator('.dock-panel-rightBottom')).toHaveCount(0);
+  await expect(page.locator('.dock-panel-rightTop')).toHaveCount(1);
+  await expect(page.locator('.dock-panel-right')).toHaveCount(1);
   await expect(page.locator('.dock-strip-right')).toHaveCount(1);
   await page.locator('[data-testid="dock-strip-emulators"]').click();
+  await expect(page.locator('.dock-panel-rightBottom')).toHaveCount(1);
   await expect
     .poll(async () => {
       const box = await page.locator('.dock-panel-right').boundingBox();

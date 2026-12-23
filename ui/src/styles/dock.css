@@ -154,6 +154,14 @@ html.dock-drag-active * {
   background: var(--bg-canvas);
 }
 
+.dock-panes.has-left-strip {
+  padding-left: 0;
+}
+
+.dock-panes.has-right-strip {
+  padding-right: 0;
+}
+
 .dock-panes > .pane-group {
   flex: 1;
   min-width: 0;

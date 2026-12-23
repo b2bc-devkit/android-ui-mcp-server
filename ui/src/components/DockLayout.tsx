@@ -10,13 +10,15 @@
  * └───────┴──────────────┴────────────────────────┴──────────────┴───────┘
  * ```
  *
- * - Each corner zone is a tabbed panel: exactly one section is visible at a
- *   time (`.dock-tab`), switched by the edge icon strips. Inactive tabs stay
- *   mounted but hidden so tool windows keep their state.
+ * - Each corner zone is a tabbed panel: at most one section is visible at a
+ *   time (`.dock-tab`), opened, switched or hidden by the edge icon strips.
+ *   Inactive tabs in an open panel stay mounted but hidden so tool windows
+ *   keep their state.
  * - The center zone stacks its sections as vertically resizable panels —
  *   the classic preview-over-log split.
- * - Left/right columns collapse to their edge icon strip by clicking the
- *   active tab's strip icon or by dragging the column separator to zero.
+ * - Clicking the active strip icon hides only that tool island; left/right
+ *   columns can still collapse to their edge icon strip by dragging the
+ *   column separator to zero or through the command palette.
  *
  * Empty panels and columns are not rendered at all, so separators never
  * dangle.
@@ -234,6 +236,13 @@ export function DockLayout({
   const leftCollapsed = collapsedColumns.has('left');
   const rightCollapsed = collapsedColumns.has('right');
 
+  const leftTopOpen = leftTopIds.length > 0 && activeTabs.leftTop != null;
+  const leftBottomOpen = leftBottomIds.length > 0 && activeTabs.leftBottom != null;
+  const rightTopOpen = rightTopIds.length > 0 && activeTabs.rightTop != null;
+  const rightBottomOpen = rightBottomIds.length > 0 && activeTabs.rightBottom != null;
+  const leftHasOpenPanels = leftTopOpen || leftBottomOpen;
+  const rightHasOpenPanels = rightTopOpen || rightBottomOpen;
+
   // Left column initial width: 300px on small windows, scaling up with the
   // window while leaving the central device stage dominant. Drag bounds below
   // stay fixed, so manual resizing behaves as before.
@@ -281,7 +290,7 @@ export function DockLayout({
   );
 
   const middle: React.ReactNode[] = [];
-  if (leftIds.length > 0 && !leftCollapsed) {
+  if (leftHasOpenPanels && !leftCollapsed) {
     middle.push(
       <Panel
         key="left"
@@ -295,7 +304,7 @@ export function DockLayout({
         onResize={onLeftResize}
       >
         <Group orientation="vertical" className="pane-group">
-          {leftTopIds.length > 0 && (
+          {leftTopOpen && (
             <DockPanel
               key="leftTop"
               zone="leftTop"
@@ -307,10 +316,10 @@ export function DockLayout({
               minSize="15%"
             />
           )}
-          {leftTopIds.length > 0 && leftBottomIds.length > 0 && (
+          {leftTopOpen && leftBottomOpen && (
             <Separator key="sep-leftTop" className="pane-separator" />
           )}
-          {leftBottomIds.length > 0 && (
+          {leftBottomOpen && (
             <DockPanel
               key="leftBottom"
               zone="leftBottom"
@@ -362,7 +371,7 @@ export function DockLayout({
       )}
     </Panel>,
   );
-  if (rightIds.length > 0 && !rightCollapsed) {
+  if (rightHasOpenPanels && !rightCollapsed) {
     middle.push(
       <Separator key="sep-right" className="pane-separator" />,
       <Panel
@@ -377,7 +386,7 @@ export function DockLayout({
         onResize={onRightResize}
       >
         <Group orientation="vertical" className="pane-group">
-          {rightTopIds.length > 0 && (
+          {rightTopOpen && (
             <DockPanel
               key="rightTop"
               zone="rightTop"
@@ -389,10 +398,10 @@ export function DockLayout({
               minSize="15%"
             />
           )}
-          {rightTopIds.length > 0 && rightBottomIds.length > 0 && (
+          {rightTopOpen && rightBottomOpen && (
             <Separator key="sep-rightTop" className="pane-separator" />
           )}
-          {rightBottomIds.length > 0 && (
+          {rightBottomOpen && (
             <DockPanel
               key="rightBottom"
               zone="rightBottom"
@@ -408,6 +417,14 @@ export function DockLayout({
     );
   }
 
+  const panesClassName = [
+    'dock-panes',
+    leftIds.length > 0 ? 'has-left-strip' : '',
+    rightIds.length > 0 ? 'has-right-strip' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div className="dock-middle">
       {leftIds.length > 0 && (
@@ -419,7 +436,7 @@ export function DockLayout({
           t={t}
         />
       )}
-      <div className="dock-panes">
+      <div className={panesClassName}>
         <Group orientation="horizontal" className="pane-group">
           {middle}
         </Group>

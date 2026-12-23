@@ -186,10 +186,10 @@ export async function resetDockLayout(page: Page): Promise<void> {
 
 /// Make a docked section the visible tab of its corner panel. Every panel
 /// zone shows exactly one section at a time; the rest stay mounted but
-/// hidden. Clicking the section's edge-strip icon activates its tab (and
+/// hidden. Clicking the section's edge-strip icon opens its island (and
 /// restores a collapsed column). Safe to call when the section is already
-/// visible — it returns without clicking, so it never collapses a column by
-/// re-clicking the active tab.
+/// visible — it returns without clicking, so it never hides the island by
+/// re-clicking the active icon.
 export async function showDockSection(page: Page, id: string): Promise<void> {
   const card = page.locator(`.section-card[data-section-id="${id}"]`);
   if (await card.isVisible()) return;

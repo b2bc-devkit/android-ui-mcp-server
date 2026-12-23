@@ -335,10 +335,10 @@ export function App() {
     return tabs;
   }, [panelIds, dock.activeTabs, defaultTabs]);
 
-  // ── Column collapse / edge icon strips ─────────────────────────────────
-  // Icon click on a collapsed column → expand it and open that tab; click on
-  // the panel's active tab → collapse the column to the strip; click on any
-  // other tab → switch the panel to it (IntelliJ tool-window buttons).
+  // ── Tool island visibility / edge icon strips ──────────────────────────
+  // Icon click on a collapsed column → expand it and open that island; click
+  // on the panel's active island → hide only that island; click on any other
+  // icon → switch the panel to it (IntelliJ tool-window buttons).
   const onStripIconClick = useCallback(
     (zone: DockPanelZone, id: string) => {
       const side = PANEL_ZONE_SIDE[zone];
@@ -347,7 +347,7 @@ export function App() {
         dock.setActiveTab(zone, id);
         expandSection(id);
       } else if (effectiveTabs[zone] === id) {
-        dock.setColumnCollapsed(side, true);
+        dock.setActiveTab(zone, null);
       } else {
         dock.setActiveTab(zone, id);
         expandSection(id);

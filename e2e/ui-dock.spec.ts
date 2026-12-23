@@ -3,10 +3,11 @@ import { closeUi, connectUi, resetDockLayout, showDockSection } from './helpers.
 
 /// IntelliJ-style dock tests: every tool window is draggable by its title
 /// and dockable into one of the four tabbed corner panels or the center.
-/// Each panel shows exactly one section at a time — the edge icon strips
-/// switch tabs. Docking is a custom pointer-event drag (WebView2 never
-/// dispatches DOM drop events for real HTML5 drags), so tests use the real
-/// mouse: pointerdown arms the drag, crossing the threshold mounts the
+/// Each panel shows at most one section at a time — the edge icon strips
+/// open, switch and hide tool islands. Docking is a custom pointer-event
+/// drag (WebView2 never dispatches DOM drop events for real HTML5 drags), so
+/// tests use the real mouse: pointerdown arms the drag, crossing the
+/// threshold mounts the
 /// drop overlays and the release position resolves the drop.
 
 const section = (page: Page, id: string) =>
@@ -291,7 +292,7 @@ test.describe('dockable tool windows', () => {
     await closeUi(browser);
   });
 
-  test('active tab icon collapses the column, another click restores it', async () => {
+  test('active island icon hides only that island, another click restores it', async () => {
     const { browser, page } = await connectUi();
     await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
 
@@ -301,37 +302,65 @@ test.describe('dockable tool windows', () => {
     // (agents, tools, history, setup, about).
     expect(await strip.locator('.dock-strip-btn').count()).toBeGreaterThanOrEqual(7);
     await expect(page.locator('.pane-left')).toHaveCount(1);
+    await expect(page.locator('.dock-panel-leftTop')).toHaveCount(1);
 
-    // Agents is the active bottom-left tab — clicking its icon collapses
-    // the whole column to the strip.
+    // Agents is the active bottom-left island — clicking its icon hides only
+    // that island. The top-left island and the column itself stay visible.
     await page.locator('[data-testid="dock-strip-agents"]').click();
-    await expect(page.locator('.pane-left')).toHaveCount(0);
-    await expect(strip).toHaveClass(/is-collapsed/);
-
-    // Clicking a strip icon restores the column and opens that tab.
-    await page.locator('[data-testid="dock-strip-tools"]').click();
+    await expect(page.locator('.dock-panel-leftBottom')).toHaveCount(0);
+    await expect(page.locator('.dock-panel-leftTop')).toHaveCount(1);
     await expect(page.locator('.pane-left')).toHaveCount(1);
+    await expect(strip).not.toHaveClass(/is-collapsed/);
+
+    // Activate a known top-left island (the default depends on whether a
+    // device is already attached), then hide it too: the now-empty column
+    // disappears, but the strip itself stays available and is not marked as
+    // a manually collapsed column.
+    await showDockSection(page, 'sessions');
+    await page.locator('[data-testid="dock-strip-sessions"]').click();
+    await expect(page.locator('.dock-panel-leftTop')).toHaveCount(0);
+    await expect(page.locator('.pane-left')).toHaveCount(0);
+    await expect(strip).toHaveCount(1);
+    await expect(strip).not.toHaveClass(/is-collapsed/);
+
+    // Each island restores independently: reopening the top island does not
+    // resurrect the hidden bottom one, and clicking Agents then restores
+    // only the bottom island.
+    await page.locator('[data-testid="dock-strip-sessions"]').click();
+    await expect(page.locator('.dock-panel-leftTop')).toHaveCount(1);
+    await expect(page.locator('.dock-panel-leftBottom')).toHaveCount(0);
+    await expect(page.locator('.pane-left')).toHaveCount(1);
+    await page.locator('[data-testid="dock-strip-agents"]').click();
+    await expect(
+      page.locator('.dock-panel-leftBottom .section-card[data-section-id="agents"]'),
+    ).toBeVisible();
+
+    // Clicking another icon switches the bottom-left panel to that island.
+    await page.locator('[data-testid="dock-strip-tools"]').click();
     await expect(
       page.locator('.dock-panel-leftBottom .section-card[data-section-id="tools"]'),
     ).toBeVisible();
     await closeUi(browser);
   });
 
-  test('right column strip toggles the docked column', async () => {
+  test('right island strip hides and restores one docked island', async () => {
     const { browser, page } = await connectUi();
     await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
 
     await expect(page.locator('.dock-panel-right')).toHaveCount(1);
     const strip = page.locator('.dock-strip-right');
     await expect(strip).toHaveCount(1);
+    await expect(page.locator('.dock-panel-rightTop')).toHaveCount(1);
 
-    // Emulators is the active bottom-right tab — clicking it collapses the
-    // column; clicking again restores it with the same tab visible.
+    // Emulators is the active bottom-right island — clicking it hides only
+    // the bottom island while Diagnostics in the top island stays visible.
     await page.locator('[data-testid="dock-strip-emulators"]').click();
-    await expect(page.locator('.dock-panel-right')).toHaveCount(0);
-    await expect(strip).toHaveClass(/is-collapsed/);
-    await page.locator('[data-testid="dock-strip-emulators"]').click();
+    await expect(page.locator('.dock-panel-rightBottom')).toHaveCount(0);
+    await expect(page.locator('.dock-panel-rightTop')).toHaveCount(1);
     await expect(page.locator('.dock-panel-right')).toHaveCount(1);
+    await expect(strip).not.toHaveClass(/is-collapsed/);
+
+    await page.locator('[data-testid="dock-strip-emulators"]').click();
     await expect(
       page.locator('.dock-panel-rightBottom .section-card[data-section-id="emulators"]'),
     ).toBeVisible();

@@ -3,9 +3,9 @@
  * between the four corner panels and the center area.
  *
  * Each side column holds two tabbed panels (`leftTop` / `leftBottom`,
- * `rightTop` / `rightBottom`); exactly one section is visible per panel and
- * the edge icon strips switch the active tab. `center` is the untabbed main
- * content area (sections stack vertically).
+ * `rightTop` / `rightBottom`); at most one section is visible per panel and
+ * the edge icon strips open, switch or hide tool islands. `center` is the
+ * untabbed main content area (sections stack vertically).
  *
  * `DockSection` marks a rendered section with its stable id (picked up by
  * {@link CollapsibleSection} via {@link DockIdContext} to make its title a
@@ -47,15 +47,16 @@ export function isPanelZone(zone: DockZone): zone is DockPanelZone {
 }
 
 /**
- * Resolves which section a tabbed panel shows: the persisted user choice
- * when it still lives in the panel, then the panel's default, then the
- * first available section.
+ * Resolves which section a tabbed panel shows: an explicit `null` choice is
+ * a closed tool island, then the persisted user choice when it still lives
+ * in the panel, then the panel's default, then the first available section.
  */
 export function resolveActiveTab(
   ids: readonly string[],
-  chosen: string | undefined,
+  chosen: string | null | undefined,
   fallback: string | undefined,
 ): string | null {
+  if (chosen === null) return null;
   if (chosen != null && ids.includes(chosen)) return chosen;
   if (fallback != null && ids.includes(fallback)) return fallback;
   return ids[0] ?? null;

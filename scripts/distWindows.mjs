@@ -39,6 +39,26 @@ function assertFile(file, message) {
   }
 }
 
+function peSubsystem(file) {
+  const image = readFileSync(file);
+  if (image.length < 0x40) {
+    throw new Error(`${file} is too small to be a PE image`);
+  }
+  const peOffset = image.readUInt32LE(0x3c);
+  const optionalHeaderOffset = peOffset + 24;
+  if (optionalHeaderOffset + 70 > image.length) {
+    throw new Error(`${file} has a truncated PE optional header`);
+  }
+  if (image.readUInt32LE(peOffset) !== 0x00004550) {
+    throw new Error(`${file} does not have a PE signature`);
+  }
+  const magic = image.readUInt16LE(optionalHeaderOffset);
+  if (magic !== 0x10b && magic !== 0x20b) {
+    throw new Error(`${file} has unknown PE optional-header magic 0x${magic.toString(16)}`);
+  }
+  return image.readUInt16LE(optionalHeaderOffset + 68);
+}
+
 function version() {
   return JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 }
@@ -74,6 +94,14 @@ function main() {
   for (const exe of [APP_EXE, PROXY_EXE]) {
     const built = path.join(ROOT, 'target', 'release', exe);
     assertFile(built, `${exe} missing`);
+    // Windows allocates a visible console for console-subsystem processes.
+    // The proxy must remain GUI-subsystem even though it uses inherited
+    // stdio pipes; Scoop also derives the shim subsystem from this target.
+    if (exe === PROXY_EXE && peSubsystem(built) !== 2) {
+      throw new Error(
+        `${exe} must use the Windows GUI subsystem (2); console windows would flash for MCP clients`,
+      );
+    }
     copyFileSync(built, path.join(staged, exe));
   }
 

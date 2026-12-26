@@ -121,8 +121,8 @@ the update details. When a new release is published the app downloads and
 stages it in the background, and the chip turns into a **Restart to Update**
 button.
 
-- **macOS/Linux:** the check runs `brew update` and `brew upgrade` while the
-  app keeps running, so restarting into the new version is instant.
+- **macOS/Linux:** the check refreshes the Homebrew tap and runs `brew upgrade`
+  while the app keeps running, so restarting into the new version is instant.
 - **Windows:** Scoop refuses to upgrade an application whose processes are
   alive, so the upgrade is applied by a detached helper while the app
   restarts — the first launch after an update can take a little longer.

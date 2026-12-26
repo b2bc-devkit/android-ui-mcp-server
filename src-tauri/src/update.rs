@@ -8,12 +8,16 @@
 //!
 //! The transports differ in one fundamental way: Homebrew can upgrade the
 //! formula while the app is running, so the update installs in the background
-//! and only the restart is user-triggered. Scoop refuses to update an app
-//! whose process is alive (and Windows locks the executable anyway), so on
-//! Windows the check only discovers the target version — download, install
-//! and relaunch all happen in the detached helper while the app is down. The
-//! helper writes `update-result.json` next to the discovery file; a failed
-//! upgrade surfaces as an error status at the next startup.
+//! and only the restart is user-triggered. The updater refreshes only this
+//! tap's git checkout instead of global `brew update`: the global update lock
+//! can remain pinned by an inherited file descriptor long after the original
+//! brew process exits, which would otherwise make automatic updates permanently
+//! report "another brew update process is already running". Scoop refuses to
+//! update an app whose process is alive (and Windows locks the executable
+//! anyway), so on Windows the check only discovers the target version —
+//! download, install and relaunch all happen in the detached helper while the
+//! app is down. The helper writes `update-result.json` next to the discovery
+//! file; a failed upgrade surfaces as an error status at the next startup.
 
 use serde::Serialize;
 use std::fmt;
@@ -25,6 +29,8 @@ use tokio_util::sync::CancellationToken;
 
 const FORMULA_FULL_NAME: &str = "b2bc-devkit/tap/android-ui-mcp-server";
 const FORMULA_TOKEN: &str = "android-ui-mcp-server";
+const TAP_NAME: &str = "b2bc-devkit/tap";
+const TAP_BRANCH: &str = "main";
 const PACKAGE_MANAGER_HOMEBREW: &str = "homebrew";
 const PACKAGE_MANAGER_SCOOP: &str = "scoop";
 const UPDATE_RESULT_FILE_NAME: &str = "update-result.json";
@@ -35,6 +41,10 @@ const AUTO_UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 #[cfg(not(test))]
 const AUTO_UPDATE_INITIAL_DELAY: Duration = Duration::from_secs(15);
 const ERROR_OUTPUT_TAIL_LINES: usize = 12;
+#[cfg(not(test))]
+const TAP_PULL_RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(5)];
+#[cfg(test)]
+const TAP_PULL_RETRY_DELAYS: [Duration; 2] = [Duration::ZERO, Duration::ZERO];
 
 /// Update lifecycle phase mirrored by the React UI.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -648,10 +658,7 @@ impl AppUpdater {
     }
 
     async fn fetch_brew_available_version(&self) -> Result<Option<String>, String> {
-        let update_output = self.run_brew(BrewCommand::Update).await?;
-        if !update_output.succeeded() {
-            return Err(command_failure("brew update", &update_output));
-        }
+        self.refresh_homebrew_tap().await?;
         let cask = self.fetch_formula_status().await?;
         if cask.outdated && cask.current_version != cask.installed_version {
             Ok(Some(cask.current_version))
@@ -700,6 +707,43 @@ impl AppUpdater {
         }
     }
 
+    /// Refresh only the third-party tap that carries this formula. Running
+    /// global `brew update` here is both broader than necessary and fragile:
+    /// its lock is held on a file descriptor inherited by subprocesses, so a
+    /// stray daemon can keep every later update locked out indefinitely.
+    /// A fast-forward pull of this tap is the same metadata refresh Homebrew
+    /// would perform for the formula, while git's own repository locks still
+    /// serialize concurrent writers.
+    async fn refresh_homebrew_tap(&self) -> Result<(), String> {
+        let repo_output = self.run_brew(BrewCommand::TapRepository).await?;
+        if !repo_output.succeeded() {
+            return Err(command_failure("brew --repository", &repo_output));
+        }
+        let tap_repository = repo_output
+            .stdout
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .ok_or_else(|| format!("brew --repository returned no path for {TAP_NAME}"))?;
+        let spec = git_tap_pull_spec(tap_repository);
+        let mut last_error = String::new();
+        for attempt in 0..=TAP_PULL_RETRY_DELAYS.len() {
+            let pull_output = self.run_command(spec.clone()).await?;
+            if pull_output.succeeded() {
+                return Ok(());
+            }
+            last_error = command_failure("git pull for the Homebrew tap", &pull_output);
+            let Some(delay) = TAP_PULL_RETRY_DELAYS.get(attempt) else {
+                break;
+            };
+            if !is_git_contention_failure(&pull_output) {
+                break;
+            }
+            tokio::time::sleep(*delay).await;
+        }
+        Err(last_error)
+    }
+
     async fn fetch_formula_status(&self) -> Result<BrewPackageStatus, String> {
         let output = self.run_brew(BrewCommand::Info).await?;
         if !output.succeeded() {
@@ -726,7 +770,7 @@ impl AppUpdater {
             _ => "brew".to_string(),
         };
         let args = match command {
-            BrewCommand::Update => vec!["update", "--quiet"],
+            BrewCommand::TapRepository => vec!["--repository", TAP_NAME],
             BrewCommand::Info => vec!["info", "--json=v2", FORMULA_FULL_NAME],
             BrewCommand::Upgrade => vec!["upgrade", FORMULA_FULL_NAME],
         }
@@ -739,19 +783,13 @@ impl AppUpdater {
         // directories available without shell interpolation. Nonexistent
         // directories in PATH are ignored, so the macOS and Linux prefixes
         // can be listed unconditionally.
-        let inherited_path = std::env::var("PATH").unwrap_or_default();
-        let mut env = vec![
-            (
-                "PATH".to_string(),
-                format!(
-                    "/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:{inherited_path}"
-                ),
-            ),
+        let env = vec![
+            ("PATH".to_string(), homebrew_path_env()),
             ("HOMEBREW_NO_ENV_HINTS".to_string(), "1".to_string()),
+            // Every brew invocation here is a query or the explicit upgrade;
+            // none may cascade into the global update lock described above.
+            ("HOMEBREW_NO_AUTO_UPDATE".to_string(), "1".to_string()),
         ];
-        if !matches!(command, BrewCommand::Update) {
-            env.push(("HOMEBREW_NO_AUTO_UPDATE".to_string(), "1".to_string()));
-        }
         UpdateCommandSpec {
             program: brew_program,
             args,
@@ -778,9 +816,45 @@ fn lock_state(state: &Mutex<UpdaterState>) -> MutexGuard<'_, UpdaterState> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum BrewCommand {
-    Update,
+    TapRepository,
     Info,
     Upgrade,
+}
+
+fn homebrew_path_env() -> String {
+    let inherited_path = std::env::var("PATH").unwrap_or_default();
+    format!("/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:{inherited_path}")
+}
+
+fn git_tap_pull_spec(tap_repository: &str) -> UpdateCommandSpec {
+    UpdateCommandSpec {
+        program: "git".to_string(),
+        args: [
+            "-C",
+            tap_repository,
+            "pull",
+            "--ff-only",
+            "--quiet",
+            "--no-tags",
+            "origin",
+            TAP_BRANCH,
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect(),
+        env: vec![
+            ("PATH".to_string(), homebrew_path_env()),
+            ("GIT_TERMINAL_PROMPT".to_string(), "0".to_string()),
+        ],
+    }
+}
+
+fn is_git_contention_failure(output: &UpdateCommandOutput) -> bool {
+    let combined = format!("{} {}", output.stderr, output.stdout).to_lowercase();
+    combined.contains("index.lock")
+        || combined.contains("unable to lock")
+        || combined.contains("cannot lock")
+        || combined.contains("another process")
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1452,6 +1526,20 @@ mod tests {
         output(0, "", "")
     }
 
+    const TEST_TAP_REPOSITORY: &str = "/opt/homebrew/Library/Taps/b2bc-devkit/homebrew-tap";
+
+    fn tap_repository() -> Result<UpdateCommandOutput, String> {
+        output(0, &format!("{TEST_TAP_REPOSITORY}\n"), "")
+    }
+
+    fn git_lock_failure() -> Result<UpdateCommandOutput, String> {
+        output(
+            1,
+            "",
+            "fatal: unable to create '/tmp/homebrew-tap/.git/index.lock': File exists",
+        )
+    }
+
     #[derive(Clone, Copy)]
     enum TestCaskFreshness {
         Current,
@@ -1630,6 +1718,7 @@ mod tests {
     #[tokio::test]
     async fn successful_check_downloads_installs_and_marks_ready() {
         let runner = ScriptedRunner::new(vec![
+            tap_repository(),
             success(),
             formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             success(),
@@ -1643,27 +1732,46 @@ mod tests {
         assert_eq!(status.available_version.as_deref(), Some("3.1.0"));
         assert!(status.checked_at_ms.is_some());
         let calls = runner.calls();
-        assert_eq!(calls.len(), 4);
-        assert_eq!(calls[0].args, vec!["update", "--quiet"]);
-        assert_eq!(calls[1].args, vec!["info", "--json=v2", FORMULA_FULL_NAME]);
-        assert_eq!(calls[2].args, vec!["upgrade", FORMULA_FULL_NAME]);
-        assert!(
-            !calls[0]
-                .env
-                .iter()
-                .any(|(key, _)| key == "HOMEBREW_NO_AUTO_UPDATE")
+        assert_eq!(calls.len(), 5);
+        assert_eq!(calls[0].args, vec!["--repository", TAP_NAME]);
+        assert_eq!(calls[1].program, "git");
+        assert_eq!(
+            calls[1].args,
+            vec![
+                "-C",
+                TEST_TAP_REPOSITORY,
+                "pull",
+                "--ff-only",
+                "--quiet",
+                "--no-tags",
+                "origin",
+                TAP_BRANCH,
+            ]
         );
         assert!(
             calls[1]
                 .env
                 .iter()
-                .any(|(key, value)| key == "HOMEBREW_NO_AUTO_UPDATE" && value == "1")
+                .any(|(key, value)| key == "GIT_TERMINAL_PROMPT" && value == "0")
+        );
+        assert_eq!(calls[2].args, vec!["info", "--json=v2", FORMULA_FULL_NAME]);
+        assert_eq!(calls[3].args, vec!["upgrade", FORMULA_FULL_NAME]);
+        assert!(
+            calls
+                .iter()
+                .filter(|call| call.program != "git")
+                .all(|call| call
+                    .env
+                    .iter()
+                    .any(|(key, value)| key == "HOMEBREW_NO_AUTO_UPDATE" && value == "1")),
+            "brew commands must never cascade into global brew update: {calls:?}"
         );
     }
 
     #[tokio::test]
     async fn up_to_date_check_clears_available_version() {
         let runner = ScriptedRunner::new(vec![
+            tap_repository(),
             success(),
             formula_info("3.0.0", "3.0.0", TestCaskFreshness::Current),
         ]);
@@ -1676,7 +1784,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn brew_update_failure_is_reported_without_available_version() {
+    async fn tap_repository_failure_is_reported_without_available_version() {
         let runner = ScriptedRunner::new(vec![output(1, "", "tap authentication failed")]);
         let updater = test_updater(runner);
 
@@ -1690,8 +1798,67 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn empty_tap_repository_path_is_reported() {
+        let runner = ScriptedRunner::new(vec![output(0, "\n", "")]);
+        let updater = test_updater(runner);
+
+        let error = updater.check_for_updates().await.unwrap_err();
+
+        assert!(error.contains("returned no path"), "{error}");
+        assert_eq!(updater.status().phase, AppUpdatePhase::Error);
+    }
+
+    #[tokio::test]
+    async fn tap_pull_failure_is_reported_without_retrying_non_contention() {
+        let runner =
+            ScriptedRunner::new(vec![tap_repository(), output(1, "", "network unavailable")]);
+        let updater = test_updater(Arc::clone(&runner));
+
+        let error = updater.check_for_updates().await.unwrap_err();
+
+        assert!(error.contains("network unavailable"), "{error}");
+        assert_eq!(updater.status().phase, AppUpdatePhase::Error);
+        assert_eq!(runner.calls().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn tap_pull_contention_is_retried_until_the_git_lock_clears() {
+        let runner = ScriptedRunner::new(vec![
+            tap_repository(),
+            git_lock_failure(),
+            success(),
+            formula_info("3.0.0", "3.0.0", TestCaskFreshness::Current),
+        ]);
+        let updater = test_updater(Arc::clone(&runner));
+
+        let status = updater.check_for_updates().await.unwrap();
+
+        assert_eq!(status.phase, AppUpdatePhase::UpToDate);
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 4);
+        assert_eq!(calls[1], calls[2]);
+    }
+
+    #[tokio::test]
+    async fn persistent_tap_pull_contention_fails_after_bounded_retries() {
+        let runner = ScriptedRunner::new(vec![
+            tap_repository(),
+            git_lock_failure(),
+            git_lock_failure(),
+            git_lock_failure(),
+        ]);
+        let updater = test_updater(Arc::clone(&runner));
+
+        let error = updater.check_for_updates().await.unwrap_err();
+
+        assert!(error.contains("index.lock"), "{error}");
+        assert_eq!(runner.calls().len(), 4);
+    }
+
+    #[tokio::test]
     async fn failed_install_keeps_version_and_can_be_retried() {
         let runner = ScriptedRunner::new(vec![
+            tap_repository(),
             success(),
             formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             output(1, "", "upgrade failed"),
@@ -1716,6 +1883,7 @@ mod tests {
     #[tokio::test]
     async fn successful_upgrade_that_does_not_change_version_is_an_error() {
         let runner = ScriptedRunner::new(vec![
+            tap_repository(),
             success(),
             formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             success(),
@@ -1732,6 +1900,7 @@ mod tests {
     #[tokio::test]
     async fn failed_install_retry_keeps_error_status_and_version() {
         let runner = ScriptedRunner::new(vec![
+            tap_repository(),
             success(),
             formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             output(1, "", "first upgrade failed"),
@@ -1821,6 +1990,7 @@ mod tests {
     #[tokio::test]
     async fn auto_update_loop_checks_and_stops_on_cancellation() {
         let runner = ScriptedRunner::new(vec![
+            tap_repository(),
             success(),
             formula_info("3.0.0", "3.0.0", TestCaskFreshness::Current),
         ]);
@@ -1875,7 +2045,11 @@ mod tests {
 
     #[tokio::test]
     async fn brew_info_failure_during_check_is_reported() {
-        let runner = ScriptedRunner::new(vec![success(), output(1, "", "info failed")]);
+        let runner = ScriptedRunner::new(vec![
+            tap_repository(),
+            success(),
+            output(1, "", "info failed"),
+        ]);
         let updater = test_updater(runner);
 
         let error = updater.check_for_updates().await.unwrap_err();
@@ -1887,6 +2061,7 @@ mod tests {
     #[tokio::test]
     async fn brew_info_failure_during_install_verification_is_reported() {
         let runner = ScriptedRunner::new(vec![
+            tap_repository(),
             success(),
             formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             success(),
@@ -1925,7 +2100,7 @@ mod tests {
     #[tokio::test]
     async fn auto_update_loop_logs_check_failure_and_continues_waiting() {
         log::set_max_level(log::LevelFilter::Trace);
-        let runner = ScriptedRunner::new(vec![output(1, "", "automatic brew update failed")]);
+        let runner = ScriptedRunner::new(vec![output(1, "", "automatic tap refresh failed")]);
         let updater = test_updater(runner);
         let cancel = CancellationToken::new();
         let task = {

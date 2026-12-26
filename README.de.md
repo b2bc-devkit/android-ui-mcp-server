@@ -116,9 +116,9 @@ veröffentlicht wird, lädt die App es im Hintergrund herunter und
 bereitet es vor, und der Chip wird zur Schaltfläche
 **Neu starten, um zu aktualisieren**.
 
-- **macOS/Linux:** die Prüfung führt `brew update` und `brew upgrade` aus,
-  während die App weiterläuft — der Neustart in die neue Version
-  erfolgt also sofort.
+- **macOS/Linux:** die Prüfung aktualisiert das Homebrew-Tap und führt
+  `brew upgrade` aus, während die App weiterläuft — der Neustart in die neue
+  Version erfolgt also sofort.
 - **Windows:** Scoop verweigert das Upgrade einer Anwendung, deren
   Prozesse noch laufen, daher wird das Upgrade von einem losgelösten
   Hilfsprozess angewendet, während die App neu startet — der erste

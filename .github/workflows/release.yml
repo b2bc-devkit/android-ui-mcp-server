@@ -11,7 +11,10 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-latest
+    # Apple Silicon hosted runners have hit acquisition capacity
+    # failures. The universal artifact only cross-compiles the aarch64 slice —
+    # it never executes it — so the separate Intel runner pool is sufficient.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

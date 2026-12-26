@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 //! A small authenticated stdio-to-TCP bridge for the Tauri host.
 //!
 //! The proxy deliberately contains no MCP, Tauri, or ADB code.  It reads a
@@ -216,7 +218,14 @@ fn host_executable_path() -> Option<PathBuf> {
 
 fn spawn_host_detached(path: &Path) -> Result<()> {
     log::info!("spawn_host_detached: launching {}", path.display());
-    let child = std::process::Command::new(path)
+    let mut command = std::process::Command::new(path);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let child = command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

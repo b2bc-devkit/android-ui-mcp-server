@@ -17,6 +17,28 @@ function findProxyBinary(): string {
   throw new Error('android-mcp-proxy binary not found. Build it with `npm run build:rust` first.');
 }
 
+// Read the PE optional-header subsystem field. Windows allocates a visible
+// console for subsystem 3 (WINDOWS_CUI) processes spawned without a console;
+// the proxy must therefore be subsystem 2 (WINDOWS_GUI) while continuing to
+// use its inherited stdin/stdout pipes.
+function peSubsystem(binary: string): number {
+  const image = fs.readFileSync(binary);
+  if (image.length < 0x40) throw new Error(`${binary} is too small to be a PE image`);
+  const peOffset = image.readUInt32LE(0x3c);
+  const optionalHeaderOffset = peOffset + 24;
+  if (optionalHeaderOffset + 70 > image.length) {
+    throw new Error(`${binary} has a truncated PE optional header`);
+  }
+  if (image.readUInt32LE(peOffset) !== 0x00004550) {
+    throw new Error(`${binary} does not have a PE signature`);
+  }
+  const magic = image.readUInt16LE(optionalHeaderOffset);
+  if (magic !== 0x10b && magic !== 0x20b) {
+    throw new Error(`${binary} has unknown PE optional-header magic 0x${magic.toString(16)}`);
+  }
+  return image.readUInt16LE(optionalHeaderOffset + 68);
+}
+
 interface McpResponse {
   jsonrpc: '2.0';
   id: number;
@@ -111,6 +133,11 @@ function runProxySession(
 }
 
 test.describe('Proxy stdio smoke test (full AI-client flow)', () => {
+  test('proxy binary uses the Windows GUI subsystem so clients do not flash a console', () => {
+    test.skip(process.platform !== 'win32', 'PE subsystem is Windows-specific');
+    expect(peSubsystem(findProxyBinary())).toBe(2);
+  });
+
   test('proxy connects to Tauri host and performs MCP initialize + tools/list', async () => {
     const responses = await runProxySession([
       {

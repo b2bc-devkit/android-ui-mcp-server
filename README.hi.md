@@ -98,7 +98,7 @@ manager से इन्हें install करें — Debian/Ubuntu:
 
 App स्वयं को उसी package manager के माध्यम से up-to-date रखता है जिसने इसे इंस्टॉल किया था। Top bar इंस्टॉल किए गए version को एक छोटे chip के रूप में दिखाता है; इस पर hover करने से update details दिखती हैं। जब नया release publish होता है, तो app इसे background में download और stage करता है, और chip एक **अपडेट के लिए रीस्टार्ट करें** button में बदल जाता है।
 
-- **macOS/Linux:** check app के चलते रहने के दौरान `brew update` और `brew upgrade` चलाता है, इसलिए नए version में restart तुरंत होता है।
+- **macOS/Linux:** check Homebrew tap को refresh करता है और app के चलते रहने के दौरान `brew upgrade` चलाता है, इसलिए नए version में restart तुरंत होता है।
 - **Windows:** Scoop किसी ऐसे application के upgrade से मना कर देता है जिसके processes चल रहे हों, इसलिए upgrade एक detached helper द्वारा apply किया जाता है जबकि app restart होता है — update के बाद पहला launch थोड़ा अधिक समय ले सकता है।
 
 यही popover confirmation के साथ **अनइंस्टॉल करें** भी offer करता है। App बंद हो जाता है और एक detached helper इसे पूरी तरह हटा देता है: macOS/Linux पर यह पहले Homebrew service रोकता है ताकि service manager (launchd/systemd) बंद हो रहे app को relaunch न कर सके, फिर formula uninstall करता है; Windows पर यह app के बंद होने का इंतज़ार करता है, बचे हुए `android-mcp-proxy` processes terminate करता है और `scoop uninstall` चलाता है। दोनों paths application data directory भी हटाते हैं। अन्य applications (MCP clients) द्वारा `android-mcp-proxy` के लिए बनाई गई configuration entries अछूती रहती हैं, क्योंकि वे उन्हीं applications की हैं।

@@ -115,9 +115,9 @@ nova versão é publicada, a aplicação descarrega a atualização e prepara-a
 em segundo plano, e o chip transforma-se no botão
 **Reiniciar para atualizar**.
 
-- **macOS/Linux:** a verificação executa `brew update` e `brew upgrade` enquanto
-  a aplicação continua em execução, pelo que o reinício com a nova versão
-  é instantâneo.
+- **macOS/Linux:** a verificação atualiza o tap do Homebrew e executa `brew upgrade`
+  enquanto a aplicação continua em execução, pelo que o reinício com a nova
+  versão é instantâneo.
 - **Windows:** o Scoop recusa-se a atualizar uma aplicação cujos processos
   ainda estão ativos, pelo que a atualização é aplicada por um processo
   auxiliar independente enquanto a aplicação reinicia — o primeiro arranque

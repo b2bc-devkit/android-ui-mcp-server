@@ -116,9 +116,9 @@ Lorsqu'une nouvelle version est publiée, l'application la télécharge et la
 prépare en arrière-plan, et la pastille se transforme en bouton
 **Redémarrer pour mettre à jour**.
 
-- **macOS/Linux :** la vérification exécute `brew update` et `brew upgrade`
-  pendant que l'application continue de fonctionner, donc le passage à la
-  nouvelle version au redémarrage est instantané.
+- **macOS/Linux :** la vérification actualise le tap Homebrew et exécute
+  `brew upgrade` pendant que l'application continue de fonctionner, donc le
+  passage à la nouvelle version au redémarrage est instantané.
 - **Windows :** Scoop refuse de mettre à niveau une application dont les
   processus sont encore actifs. La mise à niveau est donc appliquée par un
   processus auxiliaire détaché pendant que l'application redémarre — le premier

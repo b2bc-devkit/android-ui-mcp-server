@@ -115,9 +115,9 @@ publikowane jest nowe wydanie, aplikacja pobiera je i przygotowuje
 w tle, a chip zamienia się w przycisk
 **Uruchom ponownie, aby zaktualizować**.
 
-- **macOS/Linux:** sprawdzenie uruchamia `brew update` i `brew upgrade`,
-  gdy aplikacja nadal działa, więc restart do nowej wersji jest
-  natychmiastowy.
+- **macOS/Linux:** sprawdzenie odświeża repozytorium tap Homebrew i uruchamia
+  `brew upgrade`, gdy aplikacja nadal działa, więc restart do nowej wersji
+  jest natychmiastowy.
 - **Windows:** Scoop odmawia aktualizacji aplikacji, której procesy
   są aktywne, więc aktualizację stosuje odłączony proces pomocniczy
   podczas restartu aplikacji — pierwsze uruchomienie po aktualizacji

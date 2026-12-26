@@ -105,8 +105,11 @@ All three repositories are public; installs need no authentication.
 The app updates itself through the installing package manager
 (`src-tauri/src/update.rs`):
 
-- **macOS+Linux/Homebrew** — `brew update` + `brew upgrade` run in the
-  background while the app is alive; the UI only asks for a restart.
+- **macOS+Linux/Homebrew** — the check fast-forward-pulls only the
+  `b2bc-devkit/homebrew-tap` git checkout and runs `brew upgrade` in the
+  background while the app is alive; the UI only asks for a restart. It must
+  not use global `brew update`: Homebrew holds that lock on an inherited file
+  descriptor, and a stray daemon can keep it pinned indefinitely.
   Detection covers Cellar, prefix-bin and `brew services` opt-link launch
   paths across the `/opt/homebrew`, `/usr/local` and linuxbrew
   (`/home/linuxbrew/.linuxbrew`) prefixes.
@@ -146,9 +149,13 @@ npm run dist:linux   # on a Linux host/VM — or download the CI-built asset
 node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap
 ```
 
-`.github/workflows/release.yml` builds both artifacts on `v*` tags and publishes the tap and bucket.
-CI uses the org-owned GitHub App `b2bc-devkit-release` to update
-both. The app is installed on `b2bc-devkit/homebrew-tap` and
+`.github/workflows/release.yml` builds all three artifacts on `v*` tags
+and publishes the tap and bucket. The macOS universal tarball intentionally
+builds on `macos-15-intel`: the aarch64 slice is cross-compiled, never
+executed, and Intel runners avoid the Apple-Silicon hosted-runner capacity
+failure that prevented v3.3.0 from publishing the formula. CI uses the
+org-owned GitHub App `b2bc-devkit-release` to update both. The app is
+installed on `b2bc-devkit/homebrew-tap` and
 `b2bc-devkit/scoop-bucket` with contents write access. `BREW_TAP_APP_CLIENT_ID` is a repo Actions variable and
 `BREW_TAP_APP_PRIVATE_KEY` is a repo Actions secret; the workflow exchanges
 them for a one-hour installation token scoped to the target repository.

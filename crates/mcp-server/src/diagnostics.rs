@@ -2227,10 +2227,28 @@ fn wizard_in_progress(phase: &str) -> bool {
     )
 }
 
+/// Key of the `Diagnostics` allocation whose next refresh blocking task must
+/// panic. `AdbManager::new` hooks are process-global and can be consumed by
+/// unrelated background workers before this test exercises the join-error arm;
+/// keying the seam to the refresh's own diagnostics instance makes that arm
+/// deterministic under the parallel test runner.
+#[cfg(test)]
+static REFRESH_PANIC_KEY: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(test)]
+fn arm_refresh_panic(diagnostics: &Diagnostics) {
+    REFRESH_PANIC_KEY.store(Arc::as_ptr(&diagnostics.inner).addr(), Ordering::SeqCst);
+}
+
 /// Recompute which client sessions are active after the device list changes.
 ///
 /// Spawns a blocking task to query adb devices, updates the snapshot, and
 /// publishes a new revision on the event bus.
+///
+/// # Panics
+///
+/// In test builds only, panics inside the blocking refresh task when the
+/// keyed `REFRESH_PANIC_KEY` test hook is armed.
 pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     // SAFETY: `_` lifetime elision on `diagnostics: &Diagnostics` is
     // intentional here to keep the pub API intact.
@@ -2238,7 +2256,22 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     let manual_for_recovery = manual.clone();
     let wireless_recovery = Arc::clone(&diagnostics.wireless_recovery);
     let wizard_active = wizard_in_progress(&diagnostics.inner.read().await.phase);
+    #[cfg(test)]
+    let refresh_panic_key = Arc::as_ptr(&diagnostics.inner).addr();
     let result = tokio::task::spawn_blocking(move || {
+        #[cfg(test)]
+        if refresh_panic_key != 0
+            && REFRESH_PANIC_KEY
+                .compare_exchange(
+                    refresh_panic_key,
+                    0,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                )
+                .is_ok()
+        {
+            panic!("test-injected refresh task panic");
+        }
         let manager = AdbManager::new()?;
         // `list_devices()` success is the primary "ADB installed" signal;
         // `version()` can fail transiently even when the server is healthy.
@@ -5521,16 +5554,15 @@ mod tests {
 
     #[tokio::test]
     async fn refresh_active_sessions_handles_manager_new_failure_and_panic() {
-        use crate::adb::{adb_new_fail_next, adb_new_hook_clear, adb_new_panic_after};
+        use crate::adb::{adb_new_fail_next, adb_new_hook_clear};
         use crate::testutil::fake_adb_lock;
 
         let diag = test_diagnostics_quiet();
         {
             let _lock = fake_adb_lock();
-            // Point adb at a dead port: the global new() hooks can be stolen
-            // by a concurrently running test (e.g. a leaked uia2 worker), and
-            // without the override a real `AdbManager` would reach the live
-            // adb server on this machine and report its actual devices.
+            // Point adb at a dead port: without the override a real
+            // `AdbManager` would reach the live adb server on this machine
+            // and report its actual devices.
             crate::testutil::set_adb_addr_override(Some(std::net::SocketAddrV4::new(
                 std::net::Ipv4Addr::LOCALHOST,
                 1,
@@ -5538,8 +5570,8 @@ mod tests {
             // Err path: AdbManager::new returns Err → Ok(Err) arm.
             adb_new_fail_next();
             refresh_active_sessions(&diag).await;
-            // Panic path: new() panics inside spawn_blocking → JoinError arm.
-            adb_new_panic_after(0);
+            // Panic path: the keyed seam panics inside spawn_blocking → JoinError arm.
+            arm_refresh_panic(&diag);
             refresh_active_sessions(&diag).await;
             adb_new_hook_clear();
             crate::testutil::set_adb_addr_override(None);

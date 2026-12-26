@@ -5,6 +5,27 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.1] — 2026-12-26
+
+### Fixed
+- **MCP clients no longer flash a console window on Windows.**
+  `android-mcp-proxy.exe` is now linked as a Windows GUI-subsystem binary
+  while continuing to use its inherited stdin/stdout pipes, so neither direct
+  launches nor regenerated Scoop shims allocate a black console when an AI
+  client starts the server. The proxy's host handoff is also explicitly
+  windowless.
+- **Homebrew auto-updates no longer depend on global `brew update`.** The
+  updater fast-forward-pulls only the `b2bc-devkit/homebrew-tap` checkout
+  before running `brew upgrade`, avoiding Homebrew's global update lock,
+  which can remain pinned by an inherited file descriptor and otherwise block
+  every automatic upgrade with "another brew update process is already
+  running". Brief git lock contention is retried with a bounded backoff.
+- **macOS release publishing no longer depends on the congested Apple Silicon
+  runner pool.** The universal macOS artifact still contains both Intel and
+  Apple Silicon slices; it is now cross-built on the separate Intel runner
+  pool, avoiding the runner-acquisition failure that prevented the 3.3.0
+  Homebrew formula from being published.
+
 ## [3.3.0] — 2026-12-23
 
 ### Changed

@@ -5,6 +5,24 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.2] — 2026-12-29
+
+### Fixed
+- **Opening another AI chat on Windows no longer opens the dashboard.**
+  `android-mcp-proxy` now marks the host processes it launches, and the
+  single-instance handler treats those activations as background service
+  starts rather than user double-clicks. Concurrent MCP client startups can
+  race while the first host is still binding its listener; those duplicate
+  activations no longer create or focus the main window before exiting. The
+  first host still starts tray-only and shows the "running in system tray"
+  notification, while a deliberate second launch from the Start Menu continues
+  to open the dashboard.
+- **Patched the Linux D-Bus denial-of-service vulnerability
+  RUSTSEC-2026-0724.** The Cargo lockfile now uses the fixed `zbus` 5.19.1
+  and 6.9.0 releases required by the Tauri notification and single-instance
+  plugins, and replaces the yanked `field-offset` 0.3.6 transitive release
+  with 0.3.8.
+
 ## [3.3.1] — 2026-12-26
 
 ### Fixed

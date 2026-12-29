@@ -22,6 +22,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const HOST_START_TIMEOUT: Duration = Duration::from_secs(10);
 const HOST_START_POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// Internal launch marker shared with the Tauri host. The host uses it to
+/// tell proxy-triggered activations apart from a user launching the app
+/// manually, so concurrent MCP client startups can race into the
+/// single-instance guard without opening the dashboard.
+const MCP_PROXY_LAUNCH_ARG: &str = "--mcp-proxy-launch";
 
 #[cfg(windows)]
 const HOST_EXECUTABLE_FILE_NAME: &str = "android-ui-mcp-server.exe";
@@ -216,16 +221,21 @@ fn host_executable_path() -> Option<PathBuf> {
     host_executable_next_to(&exe)
 }
 
-fn spawn_host_detached(path: &Path) -> Result<()> {
-    log::info!("spawn_host_detached: launching {}", path.display());
+fn host_command(path: &Path) -> std::process::Command {
     let mut command = std::process::Command::new(path);
+    command.arg(MCP_PROXY_LAUNCH_ARG);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let child = command
+    command
+}
+
+fn spawn_host_detached(path: &Path) -> Result<()> {
+    log::info!("spawn_host_detached: launching {}", path.display());
+    let child = host_command(path)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -1017,6 +1027,17 @@ mod tests {
     }
 
     // ---------- host autostart ----------
+
+    #[test]
+    fn host_command_marks_proxy_launched_host() {
+        let command = host_command(Path::new("host"));
+        assert!(
+            command
+                .get_args()
+                .any(|arg| arg == std::ffi::OsStr::new(MCP_PROXY_LAUNCH_ARG)),
+            "proxy-spawned host processes must carry the tray-only launch marker"
+        );
+    }
 
     #[test]
     fn host_executable_next_to_finds_companion_host() {

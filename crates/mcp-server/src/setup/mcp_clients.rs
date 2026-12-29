@@ -203,10 +203,6 @@ pub(crate) fn detect_clients() -> Vec<McpClient> {
 
 #[cfg(test)]
 mod tests {
-    #![expect(
-        clippy::significant_drop_tightening,
-        reason = "EnvGuard is an RAII test guard and must restore process env only at test scope end"
-    )]
     use super::*;
     use crate::testutil::EnvGuard;
 

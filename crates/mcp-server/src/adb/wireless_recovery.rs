@@ -271,6 +271,24 @@ impl WirelessRecoveryState {
         endpoints
     }
 
+    /// Number of attempts this state has made for `identity` at `endpoint`.
+    /// Integration tests use this to prove one `Diagnostics` instance
+    /// rate-limited itself without counting attempts made by an independent
+    /// refresh that parallel tests may already have in flight.
+    #[cfg(test)]
+    pub(crate) fn attempt_count_for_test(
+        &self,
+        identity: &str,
+        endpoint: SocketAddrV4,
+    ) -> Option<u32> {
+        self.attempts
+            .get(&RecoveryKey {
+                identity: identity.to_string(),
+                endpoint,
+            })
+            .map(|attempt| attempt.count)
+    }
+
     /// Drop all retry state for `identity` after any transport for the
     /// physical device is online again.
     fn reset_attempts(&mut self, identity: &str) {

@@ -63,10 +63,6 @@ pub fn command_output_with_timeout(
 
 #[cfg(test)]
 mod tests {
-    #![expect(
-        clippy::significant_drop_tightening,
-        reason = "EnvGuard is an RAII test guard and must restore process env only at test scope end"
-    )]
     use super::*;
     use std::ffi::OsStr;
     use std::path::Path;

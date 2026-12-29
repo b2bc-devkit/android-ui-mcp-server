@@ -222,6 +222,14 @@ impl AppRuntime {
     pub(crate) async fn stop_mcp_host(&self) {
         stop_mcp_host_inner(&self.mcp_host).await;
     }
+
+    /// Whether an MCP host handle is currently stored. Tests use this to
+    /// wait for the detached startup spawned by `app_setup` before stopping
+    /// it inside their sandboxed discovery environment.
+    #[cfg(test)]
+    pub(crate) async fn mcp_host_is_running(&self) -> bool {
+        self.mcp_host.lock().await.is_some()
+    }
 }
 
 /// Implementation of [`AppRuntime::start_mcp_host`], factored out so tests can
@@ -2089,6 +2097,7 @@ mod tests {
     /// loser sees `is_some()` and returns false.
     #[tokio::test]
     async fn start_mcp_host_serializes_concurrent_starts() {
+        let (_env, _tmp) = discovery_env_guard();
         let mcp_host = Mutex::new(None);
         let registry = Arc::new(ToolRegistry::new());
         let diagnostics = Arc::new(Diagnostics::new("app-commands-test"));
@@ -2282,6 +2291,7 @@ mod tests {
         // Restart-to-update ends in the coordinated quit path, whose spawned
         // cleanup calls `stop_all` on the process-global scrcpy manager.
         let _scrcpy_guard = scrcpy_test_lock();
+        let (_env, _tmp) = discovery_env_guard();
         let restart_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let launcher = {
             let restart_count = Arc::clone(&restart_count);
@@ -2332,6 +2342,7 @@ mod tests {
         // Uninstall uses the same coordinated quit path as restart; serialize
         // its process-global scrcpy shutdown against live-preview tests.
         let _scrcpy_guard = scrcpy_test_lock();
+        let (_env, _tmp) = discovery_env_guard();
         let launcher = Arc::new(move |_version: &str| Ok(()));
         let updater = AppUpdater::ready_for_test(launcher);
         let (spy, codes) = exit_spy();
@@ -2610,6 +2621,7 @@ mod tests {
         // (including `stop_all`) has completed.
         let _scrcpy_guard = scrcpy_test_lock();
         let _adb_guard = adb_test_lock();
+        let (_env, _tmp) = discovery_env_guard();
         let (runtime, codes) = test_runtime();
         runtime.request_quit();
         runtime.request_quit(); // already shutting down — ignored
@@ -2630,6 +2642,7 @@ mod tests {
         // cleanup calls `stop_all` on the global session manager.
         let _scrcpy_guard = scrcpy_test_lock();
         let _adb_guard = adb_test_lock();
+        let (_env, _tmp) = discovery_env_guard();
         let (runtime, codes) = test_runtime();
         request_app_shutdown_inner(&runtime).await.unwrap();
         request_app_shutdown_inner(&runtime).await.unwrap();
@@ -2790,6 +2803,7 @@ mod tests {
         // keep the guard until the spawned cleanup has exited (signalled by
         // `exit_app` recording its code).
         let _scrcpy_guard = scrcpy_test_lock();
+        let (_env, _tmp) = discovery_env_guard();
         let app = tauri::test::mock_app();
         let (spy, codes) = exit_spy();
         app.manage(AppRuntime::for_test(spy));
@@ -5708,6 +5722,7 @@ mod tests {
     #[tokio::test]
     async fn request_app_shutdown_inner_cleanup_timeout() {
         let _scrcpy_guard = scrcpy_test_lock();
+        let (_env, _tmp) = discovery_env_guard();
         SHUTDOWN_GRACE_MS.store(50, std::sync::atomic::Ordering::Relaxed);
         let (runtime, codes) = test_runtime();
         // A stuck MCP listener makes `stop_mcp_host` block for its full 5 s
@@ -5791,6 +5806,7 @@ mod tests {
         // `scrcpy.stop_all()` on the global session manager — hold the shared
         // lock until its spawned cleanup has exited (below).
         let _scrcpy_guard = scrcpy_test_lock();
+        let (_env, _tmp) = discovery_env_guard();
         let app = tauri::test::mock_builder()
             .invoke_handler(tauri::generate_handler![
                 get_bootstrap,

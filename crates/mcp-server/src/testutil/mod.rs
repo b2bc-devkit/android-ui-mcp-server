@@ -28,7 +28,7 @@ pub use fake_adb::{FakeAdb, FakeDevice, ShellReply};
 use std::ffi::OsString;
 use std::net::SocketAddrV4;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Condvar, Mutex, MutexGuard};
 
 /// ADB server address override installed by [`FakeAdb`]. Consulted by
 /// `adb::adb_manager::adb_server_addr` before the env var and default.
@@ -157,25 +157,35 @@ pub fn remove_env(key: &str) {
 /// RAII guard that holds the process-wide env lock and restores touched
 /// variables on drop. Use for any test that mutates the environment.
 ///
+/// The guard itself is `Send`: the logical lock is a boolean plus condvar
+/// rather than a stored `std::sync::MutexGuard` (which is thread-bound), so
+/// shutdown-path tests may keep the sandbox active across `.await` points in
+/// multi-threaded Tokio tests.
+///
 /// Lock-order rule: acquire ENV_LOCK before [`FAKE_ADB_LOCK`] (see its doc
 /// comment). In `src-tauri` tests the outer guards (`scrcpy_test_lock`,
 /// `adb_test_lock`) still come first — ENV then FAKE, `uia2_test_lock` last.
 #[derive(Debug)]
 pub struct EnvGuard {
-    _lock: MutexGuard<'static, ()>,
     saved: Vec<(String, Option<OsString>)>,
 }
 
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+static ENV_LOCK_BUSY: Mutex<bool> = Mutex::new(false);
+static ENV_LOCK_COND: Condvar = Condvar::new();
 
 impl EnvGuard {
     /// Acquire the env lock. While held, other `EnvGuard`s block — env
     /// mutations from different tests cannot interleave.
     pub fn new() -> Self {
-        Self {
-            _lock: lock_unpoisoned(&ENV_LOCK),
-            saved: Vec::new(),
+        let mut busy = lock_unpoisoned(&ENV_LOCK_BUSY);
+        while *busy {
+            busy = ENV_LOCK_COND
+                .wait(busy)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
         }
+        *busy = true;
+        drop(busy);
+        Self { saved: Vec::new() }
     }
 
     /// Set `key` to `value`, remembering the previous value for restore.
@@ -212,5 +222,7 @@ impl Drop for EnvGuard {
                 None => remove_env(&key),
             }
         }
+        *lock_unpoisoned(&ENV_LOCK_BUSY) = false;
+        ENV_LOCK_COND.notify_one();
     }
 }

@@ -498,12 +498,7 @@ pub fn apply_setup(
 mod tests {
     // `test_env()`/`EnvGuard` values back every config path with tempdirs and
     // hold the process-wide env lock — they must stay alive until the last
-    // config-path assertion, so "tightening" their drop would delete files
-    // and restore env vars mid-test.
-    #![expect(
-        clippy::significant_drop_tightening,
-        reason = "TestEnv tempdirs + env overrides must outlive every config-path assertion in the test"
-    )]
+    // config-path assertion.
     use super::*;
     use crate::testutil::EnvGuard;
 

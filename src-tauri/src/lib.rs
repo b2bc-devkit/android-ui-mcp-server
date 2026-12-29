@@ -60,10 +60,15 @@ fn notify_running_in_tray<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 }
 
 const MAIN_WINDOW_LABEL: &str = "main";
+/// Internal launch marker shared with `android-mcp-proxy`. MCP clients can
+/// start several proxies at once; before the first host is ready those
+/// proxies can race to launch the host. The marker keeps such service
+/// activations in the tray instead of treating them like a user double-click.
+const MCP_PROXY_LAUNCH_ARG: &str = "--mcp-proxy-launch";
 
-/// Serializes `show_main_window` — a tray click and a second-instance
-/// launch can fire within the same millisecond; without a guard both could
-/// observe "no window" and race to create the WebView twice.
+/// Serializes `show_main_window` — a tray click and a user-initiated
+/// second-instance launch can fire within the same millisecond; without a
+/// guard both could observe "no window" and race to create the WebView twice.
 static SHOW_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Whether this session already notified about the window hiding to tray.
 static TRAY_CLOSE_NOTIFIED: std::sync::atomic::AtomicBool =
@@ -162,6 +167,19 @@ fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let _ = window.maximize();
     let _ = window.set_focus();
     log::debug!("[app::show_main_window] window shown maximized and focused");
+}
+
+/// Handle activation of an already-running host. A proxy-triggered
+/// activation is service startup, not an explicit request for the dashboard:
+/// it must remain tray-only (the initial host startup already shows the
+/// tray notification). A user-initiated second launch keeps the conventional
+/// behavior of opening and focusing the dashboard.
+fn handle_second_instance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: &[String]) {
+    if args.iter().any(|arg| arg.as_str() == MCP_PROXY_LAUNCH_ARG) {
+        log::info!("[APP] proxy-triggered host activation — staying in system tray");
+        return;
+    }
+    show_main_window(app);
 }
 
 /// Restart the MCP TCP listener. Called from the tray menu's "Restart MCP".
@@ -313,8 +331,8 @@ fn app_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<()> 
     app.manage(runtime.clone());
 
     // The main window is created lazily by `show_main_window` (tray
-    // "Show", tray left-click, or a second-instance launch) so a
-    // tray-only start never pays for the WebView + React bundle.
+    // "Show", tray left-click, or a user-initiated second-instance launch)
+    // so a tray-only start never pays for the WebView + React bundle.
     //
     // The e2e suite is the exception: when `ANDROID_MCP_E2E_CDP_PORT`
     // is set, the UI IPC surface is exposed for Playwright. How that
@@ -426,8 +444,8 @@ pub fn build_app<R: tauri::Runtime>() -> tauri::Builder<R> {
     // therefore only registered in non-test builds; the plugin wiring is
     // exercised by the shipped binary.
     #[cfg(not(test))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        show_main_window(app);
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        handle_second_instance(app, &args);
     }));
     builder.setup(move |app| {
         // Tray-only app: no Dock icon on macOS. Windows/Linux need nothing
@@ -491,13 +509,14 @@ mod tests {
         app
     }
 
-    /// Redirect HOME/USERPROFILE into a temp dir — `start_mcp_host` writes
-    /// the MCP discovery file under `~/.android-mcp-server/`.
+    /// Redirect the platform app-data roots into a temp dir — `start_mcp_host`
+    /// writes the MCP discovery file there (LOCALAPPDATA on Windows).
     fn sandbox_home() -> (EnvGuard, tempfile::TempDir) {
         let mut env = EnvGuard::new();
         let home = tempfile::tempdir().unwrap();
         env.set("HOME", home.path().display().to_string());
         env.set("USERPROFILE", home.path().display().to_string());
+        env.set("LOCALAPPDATA", home.path().display().to_string());
         (env, home)
     }
 
@@ -513,6 +532,25 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         check()
+    }
+
+    /// Stop the MCP listener `app_setup` spawns in a detached task before
+    /// the test's app-data env sandbox is dropped. `stop_mcp_host` awaits
+    /// the listener task, so the listener cannot write or remove its
+    /// discovery file later with the real user environment restored.
+    fn stop_app_mcp_host(app: &tauri::App<tauri::test::MockRuntime>) {
+        let runtime = app.state::<AppRuntime>().inner().clone();
+        tauri::async_runtime::block_on(async move {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !runtime.mcp_host_is_running().await {
+                assert!(
+                    Instant::now() < deadline,
+                    "app_setup never stored an MCP host handle"
+                );
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            runtime.stop_mcp_host().await;
+        });
     }
 
     #[test]
@@ -575,6 +613,32 @@ mod tests {
         assert!(window.is_some(), "main window should be created lazily");
         // Second call takes the existing-window path.
         show_main_window(app.handle());
+    }
+
+    #[test]
+    fn second_instance_user_launch_shows_window() {
+        let app = real_context_app();
+        handle_second_instance(app.handle(), &["android-ui-mcp-server".to_string()]);
+        assert!(
+            app.get_webview_window(MAIN_WINDOW_LABEL).is_some(),
+            "a user-initiated second launch should open the dashboard"
+        );
+    }
+
+    #[test]
+    fn second_instance_proxy_launch_stays_in_tray() {
+        let app = real_context_app();
+        handle_second_instance(
+            app.handle(),
+            &[
+                "android-ui-mcp-server".to_string(),
+                MCP_PROXY_LAUNCH_ARG.to_string(),
+            ],
+        );
+        assert!(
+            app.get_webview_window(MAIN_WINDOW_LABEL).is_none(),
+            "a proxy-triggered activation must not create the dashboard window"
+        );
     }
 
     #[test]
@@ -654,6 +718,7 @@ mod tests {
             app.try_state::<AppRuntime>().is_some(),
             "app_setup must manage an AppRuntime"
         );
+        stop_app_mcp_host(&app);
     }
 
     /// `app_setup` directly — covers the same body without the plugin
@@ -673,6 +738,7 @@ mod tests {
         // listener closure only runs when the event is actually emitted.
         let _ = app.emit("frontend-error", "test-payload");
         std::thread::sleep(Duration::from_millis(100));
+        stop_app_mcp_host(&app);
     }
 
     /// `wait_until`'s deadline path: an always-false predicate runs the
@@ -704,6 +770,7 @@ mod tests {
             app.get_webview_window(MAIN_WINDOW_LABEL).is_some(),
             "E2E mode must create the main window eagerly"
         );
+        stop_app_mcp_host(&app);
     }
 
     /// A non-numeric `ANDROID_MCP_E2E_CDP_PORT` is rejected by the bridge

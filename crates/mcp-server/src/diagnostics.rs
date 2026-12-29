@@ -5415,16 +5415,24 @@ mod tests {
         refresh_active_sessions(&diag).await;
 
         let connect_request = format!("host:connect:{new_endpoint}");
-        let attempts = fake
-            .requests()
-            .iter()
-            .filter(|request| *request == &connect_request)
-            .count();
+        assert!(
+            fake.saw_request(&connect_request),
+            "the live replacement endpoint must be attempted: {:?}",
+            fake.requests()
+        );
+        // Another test's already-running blocking refresh can legitimately
+        // hit this fake with an independent `Diagnostics` instance. Assert
+        // the backoff in *this* instance's recovery state rather than the
+        // process-wide fake request count.
+        let endpoint: std::net::SocketAddrV4 = new_endpoint.parse().unwrap();
+        let attempts = diag
+            .wireless_recovery
+            .lock()
+            .attempt_count_for_test(service_name, endpoint);
         assert_eq!(
             attempts,
-            1,
-            "the same failed endpoint must be rate-limited across immediate refreshes: {:?}",
-            fake.requests()
+            Some(1),
+            "the same failed endpoint must be rate-limited across immediate refreshes"
         );
         assert!(
             !fake

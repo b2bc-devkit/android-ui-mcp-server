@@ -5,6 +5,26 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.3] — 2026-12-30
+
+### Changed
+- **Replaced the application icon with the new Android/server artwork.** All
+  size-specific PNG, Windows ICO and macOS ICNS assets, the Tauri window and
+  executable icons, the WebView favicon, MCP configuration examples and npm
+  package metadata now derive from `assets/icon.png`. The macOS tray template
+  is regenerated as a monochrome alpha mask, and the transparent artwork is
+  cropped tightly enough to remain legible at 16×16 and 32×32 tray sizes.
+- **Added the product logo to every localized README.** `assets/logo.jpeg`
+  now appears directly after the language switcher in all twelve README
+  translations and is included in the npm package so the relative image keeps
+  working outside the repository checkout.
+
+### Fixed
+- **Patched the zbus message-parsing vulnerabilities RUSTSEC-2026-0740 and
+  RUSTSEC-2026-0741.** The Cargo lockfile now uses the fixed `zbus` 5.19.2
+  and 6.11.1 releases required by the Tauri notification and single-instance
+  plugins, with `zvariant` updated to 5.15.2.
+
 ## [3.3.2] — 2026-12-29
 
 ### Fixed

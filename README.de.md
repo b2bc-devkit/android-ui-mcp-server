@@ -4,6 +4,10 @@
 [العربية](README.ar.md) | **[Deutsch](README.de.md)** | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
 <!-- LANG_NAV_END -->
 
+<p align="center">
+  <img src="assets/logo.jpeg" alt="Android UI MCP Server logo" width="360">
+</p>
+
 Android MCP Server zur Automatisierung von Android-Geräten über ADB und UIAutomator2.
 
 Er bietet **83 MCP-Tools** in vier Kategorien:

@@ -4,6 +4,10 @@
 **[العربية](README.ar.md)** | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
 <!-- LANG_NAV_END -->
 
+<p align="center">
+  <img src="assets/logo.jpeg" alt="Android UI MCP Server logo" width="360">
+</p>
+
 خادم Android MCP لأتمتة أجهزة Android عبر ADB و UIAutomator2.
 
 يوفّر **83 أداة MCP** في أربع فئات:

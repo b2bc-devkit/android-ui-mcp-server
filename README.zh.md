@@ -4,6 +4,10 @@
 [العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | **[中文](README.zh.md)**
 <!-- LANG_NAV_END -->
 
+<p align="center">
+  <img src="assets/logo.jpeg" alt="Android UI MCP Server logo" width="360">
+</p>
+
 Android MCP 服务器，通过 ADB 和 UIAutomator2 自动化操作 Android 设备。
 
 它提供 **83 个 MCP 工具**，分为四大类：

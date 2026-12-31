@@ -13,7 +13,8 @@
 <!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| package | string | ✓ | 앱의 패키지 이름. 첫 호출 시 필수; 이후 호출을 위해 캐시됩니다. |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | 앱의 패키지 이름. 첫 호출 시 필수; 이후 호출을 위해 캐시됩니다. |
 | serial | string |  | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 <!-- TOOL_PARAMETERS_END -->
 

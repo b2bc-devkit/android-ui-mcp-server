@@ -13,7 +13,8 @@
 <!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| package | string | ✓ | アプリのパッケージ名。初回呼び出し時に必須。以降の呼び出しではキャッシュされます。 |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | アプリのパッケージ名。初回呼び出し時に必須。以降の呼び出しではキャッシュされます。 |
 | serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
 <!-- TOOL_PARAMETERS_END -->
 

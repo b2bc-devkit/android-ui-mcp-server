@@ -13,7 +13,8 @@ A ferramenta armazena em cache o último `apkPath` e `packageName` usados na mem
 <!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| package | string | ✓ | Nome do pacote do aplicativo. Obrigatório na primeira chamada; armazenado em cache para chamadas subsequentes. |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | Nome do pacote do aplicativo. Obrigatório na primeira chamada; armazenado em cache para chamadas subsequentes. |
 | serial | string |  | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
 <!-- TOOL_PARAMETERS_END -->
 

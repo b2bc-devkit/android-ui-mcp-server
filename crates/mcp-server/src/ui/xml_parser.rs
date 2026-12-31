@@ -445,9 +445,19 @@ pub fn find_by_text<'a>(root: &'a UiNode, text: &str) -> Vec<&'a UiNode> {
 }
 
 fn collect_by_text<'a>(node: &'a UiNode, text: &str, results: &mut Vec<&'a UiNode>) {
-    if let Some(node_text) = node.text()
-        && node_text.contains(text)
-    {
+    // Match the `text` attribute and the `content-desc` attribute
+    // independently — the documented contract is "text or
+    // content-description matches". `UiNode::text()` would not do here: it
+    // falls back to content-desc only when `text` is empty, so a button with
+    // both attributes (e.g. text uppercased by Android, content-desc in the
+    // original casing) could never be found through its description.
+    let text_match = node
+        .get_attr("text")
+        .is_some_and(|t| !t.is_empty() && t.contains(text));
+    let desc_match = node
+        .get_attr("content-desc")
+        .is_some_and(|t| !t.is_empty() && t.contains(text));
+    if text_match || desc_match {
         results.push(node);
     }
     for child in &node.children {
@@ -645,6 +655,26 @@ mod tests {
         root.children.push(attr_node("c", &[("text", "Delete")])); // no match
         let matches = find_by_text(&root, "Save");
         assert_eq!(matches.len(), 2);
+    }
+
+    #[test]
+    fn find_by_text_matches_content_desc_even_when_text_differs() {
+        // Regression test: a button whose visible text is uppercased by
+        // Android (`PRIMARY BUTTON`) but whose content-desc keeps the original
+        // casing (`Primary Button`) must be findable through either string —
+        // the old implementation consulted content-desc only when text was
+        // empty, so the description could never match.
+        let mut root = attr_node("root", &[]);
+        root.children.push(attr_node(
+            "btn",
+            &[
+                ("text", "PRIMARY BUTTON"),
+                ("content-desc", "Primary Button"),
+            ],
+        ));
+        assert_eq!(find_by_text(&root, "Primary Button").len(), 1);
+        assert_eq!(find_by_text(&root, "PRIMARY BUTTON").len(), 1);
+        assert_eq!(find_by_text(&root, "unrelated").len(), 0);
     }
 
     #[test]

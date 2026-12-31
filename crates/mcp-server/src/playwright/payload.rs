@@ -67,8 +67,11 @@ pub const PAYLOAD_JS: &str = r#"(() => {
 
   function getReactFiberKey(el) {
     if (!el) return null;
+    // React 16/17 attach `__reactInternalInstance$`, React 18+ fibers use
+    // `__reactFiber$`, and `createRoot` containers only carry
+    // `__reactContainer$` — all three mark React-owned elements.
     return Object.keys(el).find(k =>
-      k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'));
+      k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance') || k.startsWith('__reactContainer'));
   }
 
   function getFiber(el) {
@@ -76,6 +79,29 @@ pub const PAYLOAD_JS: &str = r#"(() => {
     const key = getReactFiberKey(el);
     if (!key) return null;
     return el[key];
+  }
+
+  // Locate the closest React fiber at or below `root`. Host elements inside
+  // a React tree carry their own fiber keys, but a `createRoot` container
+  // (or an arbitrary ancestor such as document.body) does not necessarily —
+  // without this descent the tree-dump queries starting above the React root
+  // always came back null.
+  function findFiberInSubtree(root, maxDepth) {
+    if (!root) return null;
+    const direct = getFiber(root);
+    if (direct) return direct;
+    const queue = [{ el: root, depth: 0 }];
+    while (queue.length) {
+      const item = queue.shift();
+      if (item.depth >= maxDepth) break;
+      const children = item.el.children || [];
+      for (let i = 0; i < children.length; i++) {
+        const fiber = getFiber(children[i]);
+        if (fiber) return fiber;
+        queue.push({ el: children[i], depth: item.depth + 1 });
+      }
+    }
+    return null;
   }
 
   function describeFiber(fiber, depth, maxDepth) {
@@ -135,13 +161,13 @@ pub const PAYLOAD_JS: &str = r#"(() => {
     },
     getReactTree: (selector, maxDepth) => {
       const el = document.querySelector(selector);
-      const fiber = getFiber(el);
+      const fiber = findFiberInSubtree(el, 3);
       if (!fiber) return null;
       return describeFiber(fiber, 0, maxDepth || 5);
     },
     dumpReactTree: (selector, maxDepth) => {
       const root = selector ? document.querySelector(selector) : document.body;
-      const fiber = getFiber(root);
+      const fiber = findFiberInSubtree(root, 4);
       if (!fiber) return null;
       return describeFiber(fiber, 0, maxDepth || 8);
     },
@@ -194,7 +220,7 @@ pub const PAYLOAD_JS: &str = r#"(() => {
     },
     selectReactComponent: (selector) => {
       const el = document.querySelector(selector);
-      const fiber = getFiber(el);
+      const fiber = findFiberInSubtree(el, 3);
       if (!fiber) return null;
       return describeFiber(fiber, 0, 3);
     },

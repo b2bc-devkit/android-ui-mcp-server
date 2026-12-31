@@ -19,7 +19,7 @@ use base64::Engine;
 use chrono::Utc;
 use log::Log;
 use serde::Serialize;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::sync::{
     Arc, Mutex as StdMutex, OnceLock,
@@ -47,6 +47,16 @@ const DEVICE_CHANGE_CAPACITY: usize = 16;
 /// synchronous, so it must never block; if the buffer fills (slow consumer),
 /// the oldest entries are dropped via `try_send`.
 const LOG_CHANNEL_CAPACITY: usize = 512;
+/// Maximum number of global tool-call progress entries retained for the UI.
+const TOOL_PROGRESS_HISTORY_LIMIT: usize = 100;
+/// Maximum number of completed invocations retained per tool.
+const TOOL_INVOCATION_HISTORY_LIMIT: usize = 20;
+/// Payload sanitization limits keep snapshots small even when tools return
+/// screenshots, UI trees, or large log blobs.
+const HISTORY_STRING_PREFIX_BYTES: usize = 2048;
+const HISTORY_ARRAY_LIMIT: usize = 32;
+const HISTORY_OBJECT_LIMIT: usize = 64;
+const HISTORY_DEPTH_LIMIT: usize = 6;
 
 /// A single active ADB session as seen by the admin UI.
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
@@ -178,6 +188,26 @@ pub struct ToolProgressEntry {
     pub response_result: Option<serde_json::Value>,
 }
 
+/// Terminal outcome of one MCP tool invocation.
+#[derive(Debug)]
+pub enum ToolInvocationOutcome {
+    /// The tool reported success; the value is the full sanitized-input result payload.
+    Success(serde_json::Value),
+    /// The tool or protocol layer reported failure; the value is the full result/error payload.
+    Failure(serde_json::Value),
+}
+
+/// In-flight invocation metadata retained until completion so the history
+/// entry can carry the original agent and request even if the agent disconnects.
+#[derive(Clone, Debug)]
+struct RunningToolInvocation {
+    tool_name: String,
+    agent_id: Option<String>,
+    agent_label: Option<String>,
+    request_args: serde_json::Value,
+    started_at: u64,
+}
+
 /// The complete diagnostic snapshot consumed by the React dashboard.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -282,6 +312,15 @@ struct DiagnosticsInner {
     ai_agents: Vec<AiAgent>,
     /// Tool progress entries.
     tool_progress: Vec<ToolProgressEntry>,
+    /// Metadata for invocations currently in flight. Not part of the public
+    /// snapshot — the public view is split across `active_tools` and
+    /// `tool_progress`.
+    #[serde(skip)]
+    running_invocations: HashMap<u64, RunningToolInvocation>,
+    /// Next unique invocation identifier. Skipped in change detection because
+    /// incrementing it always accompanies an observable tool-state change.
+    #[serde(skip)]
+    next_invocation_id: u64,
     /// Volatile — streamed separately via `AppEvent::Log`; excluded from the
     /// change-detection key so log appends alone never trigger a publish.
     #[serde(skip)]
@@ -598,6 +637,76 @@ fn log_wireless_connect_result(endpoint: SocketAddrV4, connect: AdbResult) {
     if !connect.success { log::warn!("[ADB] wireless self-heal: connect to {endpoint} failed: {}", connect.error.unwrap_or_default()); }
 }
 
+/// Clone a request/response payload into a bounded snapshot-safe form.
+///
+/// Tool results can legitimately contain multi-megabyte screenshots, UI trees
+/// or log blobs. Keeping the first slice preserves diagnostic context without
+/// making every diagnostic snapshot prohibitively large.
+fn sanitize_history_value(value: &serde_json::Value) -> serde_json::Value {
+    sanitize_history_value_at_depth(value, 0)
+}
+
+fn sanitize_history_value_at_depth(value: &serde_json::Value, depth: usize) -> serde_json::Value {
+    use serde_json::Value;
+
+    match value {
+        Value::String(text) => {
+            if text.len() <= HISTORY_STRING_PREFIX_BYTES {
+                return value.clone();
+            }
+            let mut end = HISTORY_STRING_PREFIX_BYTES.min(text.len());
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            Value::String(format!(
+                "{}… [truncated {} bytes]",
+                &text[..end],
+                text.len() - end
+            ))
+        }
+        Value::Array(items) => {
+            if depth >= HISTORY_DEPTH_LIMIT {
+                return Value::String("<max depth>".to_string());
+            }
+            let mut sanitized: Vec<Value> = items
+                .iter()
+                .take(HISTORY_ARRAY_LIMIT)
+                .map(|item| sanitize_history_value_at_depth(item, depth + 1))
+                .collect();
+            if items.len() > HISTORY_ARRAY_LIMIT {
+                sanitized.push(Value::String(format!(
+                    "<truncated {} items>",
+                    items.len() - HISTORY_ARRAY_LIMIT
+                )));
+            }
+            Value::Array(sanitized)
+        }
+        Value::Object(map) => {
+            if depth >= HISTORY_DEPTH_LIMIT {
+                return Value::String("<max depth>".to_string());
+            }
+            let mut sanitized = serde_json::Map::with_capacity(map.len().min(HISTORY_OBJECT_LIMIT));
+            for (key, item) in map.iter().take(HISTORY_OBJECT_LIMIT) {
+                sanitized.insert(
+                    key.clone(),
+                    sanitize_history_value_at_depth(item, depth + 1),
+                );
+            }
+            if map.len() > HISTORY_OBJECT_LIMIT {
+                sanitized.insert(
+                    "_truncated".to_string(),
+                    Value::String(format!(
+                        "<truncated {} fields>",
+                        map.len() - HISTORY_OBJECT_LIMIT
+                    )),
+                );
+            }
+            Value::Object(sanitized)
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => value.clone(),
+    }
+}
+
 impl Diagnostics {
     /// Create a new diagnostics state and the associated log capture channel.
     ///
@@ -622,6 +731,8 @@ impl Diagnostics {
             active_tools: Vec::new(),
             ai_agents: Vec::new(),
             tool_progress: Vec::new(),
+            running_invocations: HashMap::new(),
+            next_invocation_id: 1,
             logs: VecDeque::with_capacity(LOG_RING_CAPACITY),
             qr_image_data_url: qr,
             adb_installed: false,
@@ -1196,6 +1307,157 @@ impl Diagnostics {
             inner.active_tools = tools;
         }
         self.emit_snapshot().await;
+    }
+
+    /// Mark one MCP tool invocation as started and return its unique id.
+    ///
+    /// This is the single tracking entry point for the dashboard's active-tool
+    /// indicators, per-tool history and global Tool Calls History. Payloads are
+    /// sanitized before being stored so screenshots and UI trees cannot make
+    /// snapshots unbounded.
+    pub async fn begin_tool_invocation(
+        &self,
+        tool_name: &str,
+        description: &str,
+        agent_id: Option<&str>,
+        request_args: &serde_json::Value,
+    ) -> u64 {
+        let started_at: u64 = Utc::now().timestamp_millis().try_into().unwrap_or(0);
+        let request_args = sanitize_history_value(request_args);
+        let invocation_id = {
+            let mut inner = self.inner.write().await;
+            let invocation_id = inner.next_invocation_id;
+            inner.next_invocation_id = inner.next_invocation_id.saturating_add(1);
+
+            let agent_label = agent_id.and_then(|id| {
+                inner
+                    .ai_agents
+                    .iter()
+                    .find(|agent| agent.id == id)
+                    .map(|agent| agent.label.clone())
+            });
+            inner.running_invocations.insert(
+                invocation_id,
+                RunningToolInvocation {
+                    tool_name: tool_name.to_string(),
+                    agent_id: agent_id.map(str::to_string),
+                    agent_label,
+                    request_args: request_args.clone(),
+                    started_at,
+                },
+            );
+
+            let tool_index = inner
+                .active_tools
+                .iter()
+                .position(|tool| tool.name == tool_name)
+                .unwrap_or_else(|| {
+                    inner.active_tools.push(ActiveTool {
+                        name: tool_name.to_string(),
+                        description: description.to_string(),
+                        ..Default::default()
+                    });
+                    inner.active_tools.len() - 1
+                });
+            let tool = &mut inner.active_tools[tool_index];
+            if tool.description.is_empty() && !description.is_empty() {
+                tool.description = description.to_string();
+            }
+            tool.active_invocations = tool.active_invocations.saturating_add(1);
+            tool.in_use = true;
+            tool.last_started_at = Some(started_at);
+            tool.last_request_args = Some(request_args.clone());
+
+            inner.tool_progress.push(ToolProgressEntry {
+                invocation_id,
+                tool_name: tool_name.to_string(),
+                stage: "running".to_string(),
+                transferred_bytes: 0,
+                total_bytes: 0,
+                started_at,
+                completed_at: None,
+                request_args: Some(request_args),
+                response_result: None,
+            });
+            let overflow = inner
+                .tool_progress
+                .len()
+                .saturating_sub(TOOL_PROGRESS_HISTORY_LIMIT);
+            if overflow > 0 {
+                inner.tool_progress.drain(..overflow);
+            }
+            invocation_id
+        };
+        self.emit_snapshot().await;
+        invocation_id
+    }
+
+    /// Mark a previously started invocation as finished and archive it in the
+    /// per-tool history plus the global Tool Calls History.
+    pub async fn finish_tool_invocation(&self, invocation_id: u64, outcome: ToolInvocationOutcome) {
+        let ended_at: u64 = Utc::now().timestamp_millis().try_into().unwrap_or(0);
+        let (success, result) = match outcome {
+            ToolInvocationOutcome::Success(result) => (true, result),
+            ToolInvocationOutcome::Failure(result) => (false, result),
+        };
+        let result = sanitize_history_value(&result);
+        let should_emit = {
+            let mut inner = self.inner.write().await;
+            let should_emit =
+                if let Some(running) = inner.running_invocations.remove(&invocation_id) {
+                    if let Some(tool) = inner
+                        .active_tools
+                        .iter_mut()
+                        .find(|tool| tool.name == running.tool_name)
+                    {
+                        tool.active_invocations = tool.active_invocations.saturating_sub(1);
+                        tool.in_use = tool.active_invocations > 0;
+                        tool.last_finished_at = Some(ended_at);
+                        tool.last_result = Some(result.clone());
+
+                        let mut record = serde_json::Map::new();
+                        record.insert("invocationId".to_string(), invocation_id.into());
+                        if let Some(agent_id) = &running.agent_id {
+                            record.insert("agentId".to_string(), agent_id.clone().into());
+                        }
+                        if let Some(agent_label) = &running.agent_label {
+                            record.insert("agentLabel".to_string(), agent_label.clone().into());
+                        }
+                        record.insert("startedAt".to_string(), running.started_at.into());
+                        record.insert("endedAt".to_string(), ended_at.into());
+                        record.insert(
+                            "elapsedMs".to_string(),
+                            ended_at.saturating_sub(running.started_at).into(),
+                        );
+                        record.insert("success".to_string(), success.into());
+                        record.insert("requestArgs".to_string(), running.request_args.clone());
+                        record.insert("result".to_string(), result.clone());
+
+                        let history = tool.invocation_history.get_or_insert_with(Vec::new);
+                        history.insert(0, serde_json::Value::Object(record));
+                        history.truncate(TOOL_INVOCATION_HISTORY_LIMIT);
+                    }
+
+                    if let Some(progress) = inner
+                        .tool_progress
+                        .iter_mut()
+                        .find(|entry| entry.invocation_id == invocation_id)
+                    {
+                        progress.stage = if success { "completed" } else { "failed" }.to_string();
+                        progress.completed_at = Some(ended_at);
+                        progress.response_result = Some(result);
+                    }
+                    true
+                } else {
+                    log::warn!("[diagnostics] finish for unknown tool invocation {invocation_id}");
+                    false
+                };
+            drop(inner);
+            should_emit
+        };
+        if should_emit {
+            self.emit_snapshot().await;
+        }
     }
 
     /// Replace the list of AI agents.
@@ -4371,6 +4633,198 @@ mod tests {
         // Removing a missing id is a no-op.
         diag.remove_ai_agent("agent-1").await;
         assert_eq!(diag.build_snapshot().await.ai_agents, Vec::<AiAgent>::new());
+    }
+
+    #[tokio::test]
+    async fn tool_invocation_lifecycle_populates_active_progress_and_history() {
+        let diag = test_diagnostics_quiet();
+        diag.add_ai_agent(AiAgent {
+            id: "agent-history".to_string(),
+            label: "History Agent".to_string(),
+            ..Default::default()
+        })
+        .await;
+
+        let request = serde_json::json!({"serial":"emulator-5554","text":"hello"});
+        let invocation_id = diag
+            .begin_tool_invocation(
+                "adb_shell",
+                "Run shell command",
+                Some("agent-history"),
+                &request,
+            )
+            .await;
+        assert_eq!(invocation_id, 1);
+
+        let snap = diag.build_snapshot().await;
+        let tool = snap
+            .active_tools
+            .iter()
+            .find(|tool| tool.name == "adb_shell")
+            .expect("tool registered as active");
+        assert!(tool.in_use);
+        assert_eq!(tool.active_invocations, 1);
+        assert_eq!(tool.last_request_args, Some(request.clone()));
+        let progress = snap
+            .tool_progress
+            .iter()
+            .find(|entry| entry.invocation_id == invocation_id)
+            .expect("running progress entry");
+        assert_eq!(progress.stage, "running");
+        assert_eq!(progress.request_args, Some(request));
+        assert_eq!(progress.completed_at, None);
+
+        let result = serde_json::json!({"success":true,"stdout":"ok"});
+        diag.finish_tool_invocation(
+            invocation_id,
+            ToolInvocationOutcome::Success(result.clone()),
+        )
+        .await;
+
+        let snap = diag.build_snapshot().await;
+        let tool = snap
+            .active_tools
+            .iter()
+            .find(|tool| tool.name == "adb_shell")
+            .expect("tool remains visible after completion");
+        assert!(!tool.in_use);
+        assert_eq!(tool.active_invocations, 0);
+        assert_eq!(tool.last_result, Some(result.clone()));
+        let history = tool.invocation_history.as_ref().expect("history recorded");
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0]["invocationId"], invocation_id);
+        assert_eq!(history[0]["agentId"], "agent-history");
+        assert_eq!(history[0]["agentLabel"], "History Agent");
+        assert_eq!(history[0]["success"], true);
+        assert_eq!(history[0]["requestArgs"]["text"], "hello");
+        assert_eq!(history[0]["result"]["stdout"], "ok");
+
+        let progress = snap
+            .tool_progress
+            .iter()
+            .find(|entry| entry.invocation_id == invocation_id)
+            .expect("completed progress entry");
+        assert_eq!(progress.stage, "completed");
+        assert!(progress.completed_at.is_some());
+        assert_eq!(progress.response_result, Some(result));
+
+        // A second, failing invocation without an agent is retained too and
+        // becomes the newest per-tool history row.
+        let failure_id = diag
+            .begin_tool_invocation(
+                "adb_shell",
+                "Run shell command",
+                None,
+                &serde_json::json!({"serial":"emulator-5554"}),
+            )
+            .await;
+        let failure = serde_json::json!({"success":false,"error":"boom"});
+        diag.finish_tool_invocation(failure_id, ToolInvocationOutcome::Failure(failure))
+            .await;
+        let snap = diag.build_snapshot().await;
+        let tool = snap
+            .active_tools
+            .iter()
+            .find(|tool| tool.name == "adb_shell")
+            .expect("tool still present");
+        let history = tool.invocation_history.as_ref().expect("failure history");
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[0]["invocationId"], failure_id);
+        assert_eq!(history[0]["success"], false);
+        assert!(history[0].get("agentId").is_none());
+        let failed_progress = snap
+            .tool_progress
+            .iter()
+            .find(|entry| entry.invocation_id == failure_id)
+            .expect("failed progress entry");
+        assert_eq!(failed_progress.stage, "failed");
+    }
+
+    #[tokio::test]
+    async fn tool_invocation_histories_are_bounded() {
+        let diag = test_diagnostics_quiet();
+        for index in 0..(TOOL_PROGRESS_HISTORY_LIMIT + 2) {
+            let id = diag
+                .begin_tool_invocation(
+                    "adb_devices",
+                    "List devices",
+                    None,
+                    &serde_json::json!({"index": index}),
+                )
+                .await;
+            diag.finish_tool_invocation(
+                id,
+                ToolInvocationOutcome::Success(serde_json::json!({"success": true})),
+            )
+            .await;
+        }
+
+        let snap = diag.build_snapshot().await;
+        let tool = snap
+            .active_tools
+            .iter()
+            .find(|tool| tool.name == "adb_devices")
+            .expect("tool present");
+        assert_eq!(
+            tool.invocation_history.as_ref().map_or(0, Vec::len),
+            TOOL_INVOCATION_HISTORY_LIMIT
+        );
+        assert_eq!(snap.tool_progress.len(), TOOL_PROGRESS_HISTORY_LIMIT);
+
+        // Completing an unknown invocation is a harmless no-op.
+        diag.finish_tool_invocation(
+            999_999,
+            ToolInvocationOutcome::Failure(serde_json::json!({"error":"x"})),
+        )
+        .await;
+    }
+
+    #[test]
+    fn sanitize_history_value_bounds_large_payloads() {
+        // `x` followed by two-byte characters puts the byte truncation limit in
+        // the middle of a UTF-8 sequence, exercising the char-boundary loop.
+        let large = format!("x{}", "ę".repeat(HISTORY_STRING_PREFIX_BYTES));
+        let mut wide_object = serde_json::Map::new();
+        for index in 0..(HISTORY_OBJECT_LIMIT + 6) {
+            wide_object.insert(format!("field-{index}"), index.into());
+        }
+        let mut deep_object = serde_json::Value::Null;
+        for _ in 0..8 {
+            let mut object = serde_json::Map::new();
+            object.insert("child".to_string(), deep_object);
+            deep_object = serde_json::Value::Object(object);
+        }
+        let value = serde_json::json!({
+            "blob": large,
+            "items": (0..40).collect::<Vec<_>>(),
+            "nested": [[[[[["leaf"]]]]]],
+            "wide": wide_object,
+            "deepObject": deep_object,
+        });
+        let sanitized = sanitize_history_value(&value);
+        let blob = sanitized["blob"].as_str().expect("string retained");
+        assert!(blob.len() < large.len());
+        assert!(blob.contains("[truncated"));
+        assert_eq!(
+            sanitized["items"].as_array().expect("array retained").len(),
+            HISTORY_ARRAY_LIMIT + 1
+        );
+        assert!(
+            sanitized["items"]
+                .as_array()
+                .expect("array retained")
+                .last()
+                .is_some_and(|item| item.as_str().is_some_and(|text| text.contains("truncated")))
+        );
+        assert!(sanitized["nested"].to_string().contains("<max depth>"));
+        assert!(sanitized["deepObject"].to_string().contains("<max depth>"));
+        let wide = sanitized["wide"].as_object().expect("object retained");
+        assert_eq!(wide.len(), HISTORY_OBJECT_LIMIT + 1);
+        assert!(
+            wide["_truncated"]
+                .as_str()
+                .is_some_and(|text| text.contains("truncated"))
+        );
     }
 
     #[tokio::test]

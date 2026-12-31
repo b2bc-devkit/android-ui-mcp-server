@@ -13,7 +13,8 @@
 <!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| package | string | ✓ | Имя пакета приложения. Обязательно при первом вызове; кэшируется для последующих вызовов. |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | Имя пакета приложения. Обязательно при первом вызове; кэшируется для последующих вызовов. |
 | serial | string |  | Необязательный серийный номер устройства при подключении нескольких устройств |
 <!-- TOOL_PARAMETERS_END -->
 

@@ -12,42 +12,37 @@ use serde_json::Value;
 use std::time::Duration;
 
 /// High-level WebView automation over an existing CDP client.
-#[derive(Debug)]
+///
+/// Cheap to clone: the underlying CDP client is an actor handle that
+/// multiplexes commands by message id, so clones operate on the same WebView
+/// concurrently. This is what allows long-running waits to proceed without
+/// blocking other WebView commands behind the session mutex.
+#[derive(Debug, Clone)]
 pub struct PlaywrightController {
     cdp: CdpClient,
-    payload_installed: bool,
 }
 
 impl PlaywrightController {
     /// Create a controller bound to an existing CDP client.
     pub const fn new(cdp: CdpClient) -> Self {
-        Self {
-            cdp,
-            payload_installed: false,
-        }
+        Self { cdp }
     }
 
     /// Ensure the helper payload is injected. Idempotent — skips if already
     /// installed (verified by version check on the WebView side).
-    async fn ensure_payload(&mut self) -> Result<(), String> {
-        log::trace!(
-            "[playwright_controller::ensure_payload] entered, installed={}",
-            self.payload_installed
-        );
-        if !self.payload_installed {
-            log::debug!(
-                "[playwright_controller::ensure_payload] injecting JS payload v{}",
-                super::PAYLOAD_VERSION
-            );
-            self.cdp.evaluate(super::PAYLOAD_JS).await.map_err(|e| {
-                log::error!(
-                    "[playwright_controller::ensure_payload] failed to inject payload: {e}"
-                );
-                e
-            })?;
-            self.payload_installed = true;
-            log::info!("[playwright_controller::ensure_payload] payload injected successfully");
-        }
+    async fn ensure_payload(&self) -> Result<(), String> {
+        log::trace!("[playwright_controller::ensure_payload] entered");
+        // The payload IIFE self-guards: when `window.__mcpPW` already exists
+        // at the current version it returns immediately, preserving its
+        // collected state (console logs, commit counters, observers). That
+        // makes unconditional re-evaluation both cheap and correct — unlike
+        // the removed `payload_installed` cache, which stayed true after page
+        // navigation destroyed the JS context and left every payload-backed
+        // command broken until reconnect.
+        self.cdp.evaluate(super::PAYLOAD_JS).await.map_err(|e| {
+            log::error!("[playwright_controller::ensure_payload] failed to inject payload: {e}");
+            e
+        })?;
         Ok(())
     }
 
@@ -58,7 +53,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the CDP evaluate call fails.
-    pub async fn health_check(&mut self) -> Result<bool, String> {
+    pub async fn health_check(&self) -> Result<bool, String> {
         log::trace!("[playwright_controller::health_check] entered");
         let result = self
             .cdp
@@ -78,7 +73,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the CDP evaluate call fails.
-    pub async fn eval(&mut self, expression: &str) -> Result<Value, String> {
+    pub async fn eval(&self, expression: &str) -> Result<Value, String> {
         log::trace!(
             "[playwright_controller::eval] entered with expression length: {}",
             expression.len()
@@ -87,6 +82,35 @@ impl PlaywrightController {
             log::error!("[playwright_controller::eval] evaluate failed: {e}");
             e
         })
+    }
+
+    /// Capture the visible page as a base64-encoded PNG via CDP
+    /// `Page.captureScreenshot`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the CDP command fails or the response carries no data.
+    pub async fn capture_screenshot(&self) -> Result<String, String> {
+        log::trace!("[playwright_controller::capture_screenshot] entered");
+        let result = self
+            .cdp
+            .send(
+                "Page.captureScreenshot",
+                serde_json::json!({"format": "png"}),
+            )
+            .await
+            .map_err(|e| {
+                log::error!("[playwright_controller::capture_screenshot] CDP command failed: {e}");
+                e
+            })?;
+        result
+            .get("data")
+            .and_then(|d| d.as_str())
+            .map(str::to_string)
+            .ok_or_else(|| {
+                log::error!("[playwright_controller::capture_screenshot] no data in response");
+                "Page.captureScreenshot returned no image data".to_string()
+            })
     }
 
     /// Evaluate a JS expression and extract the `value` field from the CDP
@@ -105,7 +129,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
-    pub async fn click(&mut self, selector: &str) -> Result<(), String> {
+    pub async fn click(&self, selector: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::click] entered with selector={selector:?}");
         self.ensure_payload().await?;
         let result = self
@@ -131,7 +155,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
-    pub async fn fill(&mut self, selector: &str, value: &str) -> Result<(), String> {
+    pub async fn fill(&self, selector: &str, value: &str) -> Result<(), String> {
         log::trace!(
             "[playwright_controller::fill] entered with selector={selector:?}, value length: {}",
             value.len()
@@ -160,7 +184,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the CDP evaluate call fails.
-    pub async fn press(&mut self, key: &str) -> Result<(), String> {
+    pub async fn press(&self, key: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::press] entered with key={key:?}");
         self.cdp
             .evaluate(&format!(
@@ -180,7 +204,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn get_text(&mut self, selector: &str) -> Result<String, String> {
+    pub async fn get_text(&self, selector: &str) -> Result<String, String> {
         log::trace!("[playwright_controller::get_text] entered with selector={selector:?}");
         self.ensure_payload().await?;
         let val = self
@@ -199,7 +223,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn query_selector(&mut self, selector: &str) -> Result<Value, String> {
+    pub async fn query_selector(&self, selector: &str) -> Result<Value, String> {
         log::trace!("[playwright_controller::query_selector] entered with selector={selector:?}");
         self.ensure_payload().await?;
         self.eval_value(&format!(
@@ -213,7 +237,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn query_selector_all(&mut self, selector: &str) -> Result<Value, String> {
+    pub async fn query_selector_all(&self, selector: &str) -> Result<Value, String> {
         log::trace!(
             "[playwright_controller::query_selector_all] entered with selector={selector:?}"
         );
@@ -231,7 +255,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the CDP evaluate call fails.
-    pub async fn scroll(&mut self, x: i32, y: i32) -> Result<(), String> {
+    pub async fn scroll(&self, x: i32, y: i32) -> Result<(), String> {
         log::trace!("[playwright_controller::scroll] entered with x={x}, y={y}");
         self.cdp
             .evaluate(&format!("window.scrollBy({x}, {y})"))
@@ -248,7 +272,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the CDP evaluate call fails.
-    pub async fn scroll_to(&mut self, x: i32, y: i32) -> Result<(), String> {
+    pub async fn scroll_to(&self, x: i32, y: i32) -> Result<(), String> {
         log::trace!("[playwright_controller::scroll_to] entered with x={x}, y={y}");
         self.cdp
             .evaluate(&format!("window.scrollTo({x}, {y})"))
@@ -265,7 +289,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
-    pub async fn scroll_into_view(&mut self, selector: &str) -> Result<(), String> {
+    pub async fn scroll_into_view(&self, selector: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::scroll_into_view] entered with selector={selector:?}");
         self.ensure_payload().await?;
         let result = self
@@ -293,7 +317,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the CDP evaluate call fails.
-    pub async fn get_page_info(&mut self) -> Result<Value, String> {
+    pub async fn get_page_info(&self) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_page_info] entered");
         self.eval_value(
             "JSON.stringify({ url: location.href, title: document.title, readyState: document.readyState })",
@@ -308,7 +332,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn get_console_log(&mut self) -> Result<Value, String> {
+    pub async fn get_console_log(&self) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_console_log] entered");
         self.ensure_payload().await?;
         self.eval_value("JSON.stringify(window.__mcpPW.getConsoleLogs())")
@@ -320,7 +344,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn clear_console_log(&mut self) -> Result<(), String> {
+    pub async fn clear_console_log(&self) -> Result<(), String> {
         log::trace!("[playwright_controller::clear_console_log] entered");
         self.ensure_payload().await?;
         self.cdp
@@ -340,7 +364,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the CDP evaluate call fails.
-    pub async fn inject_script(&mut self, script: &str) -> Result<Value, String> {
+    pub async fn inject_script(&self, script: &str) -> Result<Value, String> {
         log::trace!(
             "[playwright_controller::inject_script] entered, script length: {}",
             script.len()
@@ -358,7 +382,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn get_react_fiber_key(&mut self, selector: &str) -> Result<String, String> {
+    pub async fn get_react_fiber_key(&self, selector: &str) -> Result<String, String> {
         log::trace!(
             "[playwright_controller::get_react_fiber_key] entered with selector={selector:?}"
         );
@@ -376,7 +400,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn get_react_tree(&mut self, selector: &str) -> Result<Value, String> {
+    pub async fn get_react_tree(&self, selector: &str) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_react_tree] entered with selector={selector:?}");
         self.ensure_payload().await?;
         self.eval_value(&format!(
@@ -390,7 +414,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn dump_react_tree(&mut self, selector: Option<&str>) -> Result<Value, String> {
+    pub async fn dump_react_tree(&self, selector: Option<&str>) -> Result<Value, String> {
         log::trace!("[playwright_controller::dump_react_tree] entered with selector={selector:?}");
         self.ensure_payload().await?;
         let expr = selector.map_or_else(
@@ -405,7 +429,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
-    pub async fn react_click(&mut self, selector: &str) -> Result<(), String> {
+    pub async fn react_click(&self, selector: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::react_click] entered with selector={selector:?}");
         self.ensure_payload().await?;
         let result = self
@@ -429,7 +453,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
-    pub async fn react_set_input(&mut self, selector: &str, value: &str) -> Result<(), String> {
+    pub async fn react_set_input(&self, selector: &str, value: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::react_set_input] entered with selector={selector:?}");
         self.ensure_payload().await?;
         let result = self
@@ -455,7 +479,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn select_react_component(&mut self, selector: &str) -> Result<Value, String> {
+    pub async fn select_react_component(&self, selector: &str) -> Result<Value, String> {
         log::trace!(
             "[playwright_controller::select_react_component] entered with selector={selector:?}"
         );
@@ -471,7 +495,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
-    pub async fn set_value(&mut self, selector: &str, value: &str) -> Result<(), String> {
+    pub async fn set_value(&self, selector: &str, value: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::set_value] entered with selector={selector:?}");
         self.ensure_payload().await?;
         let result = self
@@ -495,7 +519,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
-    pub async fn find_interactive(&mut self) -> Result<Value, String> {
+    pub async fn find_interactive(&self) -> Result<Value, String> {
         log::trace!("[playwright_controller::find_interactive] entered");
         self.ensure_payload().await?;
         self.eval_value("JSON.stringify(window.__mcpPW.findInteractive())")
@@ -509,11 +533,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if a CDP evaluate call fails or the timeout elapses before the element appears.
-    pub async fn wait_for_selector(
-        &mut self,
-        selector: &str,
-        timeout_ms: u64,
-    ) -> Result<(), String> {
+    pub async fn wait_for_selector(&self, selector: &str, timeout_ms: u64) -> Result<(), String> {
         log::trace!(
             "[playwright_controller::wait_for_selector] entered with selector={selector:?}, timeout={timeout_ms}ms"
         );
@@ -553,7 +573,7 @@ impl PlaywrightController {
     ///
     /// Returns `Err` if a CDP evaluate call fails or the timeout elapses before the text changes.
     pub async fn wait_for_text_change(
-        &mut self,
+        &self,
         selector: &str,
         original_text: &str,
         timeout_ms: u64,
@@ -597,7 +617,7 @@ impl PlaywrightController {
     /// # Errors
     ///
     /// Returns `Err` if a CDP evaluate call fails or the timeout elapses while requests are still pending.
-    pub async fn wait_for_network_idle(&mut self, timeout_ms: u64) -> Result<(), String> {
+    pub async fn wait_for_network_idle(&self, timeout_ms: u64) -> Result<(), String> {
         log::trace!(
             "[playwright_controller::wait_for_network_idle] entered with timeout={timeout_ms}ms"
         );
@@ -640,7 +660,7 @@ impl PlaywrightController {
     ///
     /// Returns `Err` if a CDP evaluate call fails or the timeout elapses before a React update is observed.
     pub async fn wait_for_react_update(
-        &mut self,
+        &self,
         selector: &str,
         timeout_ms: u64,
     ) -> Result<(), String> {
@@ -687,7 +707,7 @@ impl PlaywrightController {
     ///
     /// Returns `Err` if a CDP evaluate call fails or the timeout elapses before the expression returns truthy.
     pub async fn poll_eval(
-        &mut self,
+        &self,
         expression: &str,
         timeout_ms: u64,
         interval_ms: u64,
@@ -765,14 +785,18 @@ mod tests {
     // --- payload injection ---
 
     #[tokio::test]
-    async fn ensure_payload_runs_once_and_surfaces_errors() {
-        let (server, mut c) = controller().await;
+    async fn ensure_payload_evaluates_every_time_and_surfaces_errors() {
+        let (server, c) = controller().await;
         server.script(&[
-            CdpReply::eval_string("installed"),
+            PAYLOAD_OK,
             CdpReply::eval_bool(true),
+            PAYLOAD_OK,
             CdpReply::eval_bool(true),
         ]);
-        // First payload-needing call injects; second does not re-inject.
+        // Every payload-backed command re-evaluates the payload script — the
+        // in-page IIFE self-guards, so state is preserved while navigation
+        // recovery stays automatic. Two clicks therefore produce two
+        // payload evaluations.
         c.click("#a").await.unwrap();
         c.click("#b").await.unwrap();
         let evals = server
@@ -780,12 +804,12 @@ mod tests {
             .iter()
             .filter(|r| r.to_string().contains("1.0.0-rust"))
             .count();
-        assert_eq!(evals, 1, "payload must be injected exactly once");
+        assert_eq!(evals, 2, "payload must be re-evaluated on every command");
 
         // A failing payload eval propagates before the method eval runs.
         let (server2, client2) = connect_cdp().await;
         server2.script(&[CdpReply::Error("payload boom".to_string())]);
-        let mut c2 = PlaywrightController::new(client2);
+        let c2 = PlaywrightController::new(client2);
         let err = c2.click("#x").await.unwrap_err();
         assert!(err.contains("payload boom"), "unexpected: {err}");
     }
@@ -794,7 +818,7 @@ mod tests {
 
     #[tokio::test]
     async fn health_check_reports_ready_state() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             CdpReply::eval_string("complete"),
             CdpReply::eval_string("loading"),
@@ -807,7 +831,7 @@ mod tests {
 
     #[tokio::test]
     async fn eval_returns_result_and_errors() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             CdpReply::eval_value(json!(21)),
             CdpReply::Error("eval boom".to_string()),
@@ -819,11 +843,13 @@ mod tests {
 
     #[tokio::test]
     async fn click_ok_not_found_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_bool(true),
+            PAYLOAD_OK,
             CdpReply::eval_bool(false),
+            PAYLOAD_OK,
             CdpReply::Error("cdp boom".to_string()),
         ]);
         c.click("#btn").await.unwrap();
@@ -835,7 +861,7 @@ mod tests {
 
     #[tokio::test]
     async fn fill_ok_not_found_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_bool(true),
@@ -850,7 +876,7 @@ mod tests {
 
     #[tokio::test]
     async fn press_ok_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             CdpReply::eval_bool(true),
             CdpReply::Error("cdp boom".to_string()),
@@ -862,11 +888,13 @@ mod tests {
 
     #[tokio::test]
     async fn get_text_variants() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_string("hello world"),
+            PAYLOAD_OK,
             CdpReply::eval_value(json!(42)),
+            PAYLOAD_OK,
             CdpReply::Error("cdp boom".to_string()),
         ]);
         assert_eq!(c.get_text("#t").await.unwrap(), "hello world");
@@ -878,7 +906,7 @@ mod tests {
 
     #[tokio::test]
     async fn query_selector_returns_value() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_string("{\"id\": 3}"),
@@ -892,7 +920,7 @@ mod tests {
 
     #[tokio::test]
     async fn query_selector_all_returns_value() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_string("[{\"id\": 1}]"),
@@ -908,7 +936,7 @@ mod tests {
 
     #[tokio::test]
     async fn scroll_ok_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             CdpReply::eval_bool(true),
             CdpReply::Error("cdp boom".to_string()),
@@ -920,7 +948,7 @@ mod tests {
 
     #[tokio::test]
     async fn scroll_to_ok_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             CdpReply::eval_bool(true),
             CdpReply::Error("cdp boom".to_string()),
@@ -932,7 +960,7 @@ mod tests {
 
     #[tokio::test]
     async fn scroll_into_view_ok_not_found_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_bool(true),
@@ -949,7 +977,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_page_info_returns_value() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             CdpReply::eval_string("{\"url\":\"http://x/\"}"),
             CdpReply::Error("cdp boom".to_string()),
@@ -962,11 +990,13 @@ mod tests {
 
     #[tokio::test]
     async fn console_log_methods() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_string("[{\"level\":\"log\"}]"),
+            PAYLOAD_OK,
             CdpReply::eval_bool(true),
+            PAYLOAD_OK,
             CdpReply::Error("cdp boom".to_string()),
         ]);
         let v = c.get_console_log().await.unwrap();
@@ -979,7 +1009,7 @@ mod tests {
 
     #[tokio::test]
     async fn inject_script_returns_result_object() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             CdpReply::eval_value(json!({"done": true})),
             CdpReply::Error("cdp boom".to_string()),
@@ -993,15 +1023,21 @@ mod tests {
 
     #[tokio::test]
     async fn react_helpers() {
-        let (server, mut c) = controller().await;
-        // Payload injection happens once; subsequent calls consume one reply each.
+        let (server, c) = controller().await;
+        // Every payload-backed command re-evaluates the payload first, so
+        // replies interleave one PAYLOAD_OK per command eval.
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_string("fiber-key-1"),
+            PAYLOAD_OK,
             CdpReply::eval_string("{\"name\":\"App\"}"),
+            PAYLOAD_OK,
             CdpReply::eval_string("tree-json"),
+            PAYLOAD_OK,
             CdpReply::eval_string("sel-json"),
+            PAYLOAD_OK,
             CdpReply::eval_string("[\"a\"]"),
+            PAYLOAD_OK,
             CdpReply::Error("cdp boom".to_string()),
         ]);
         assert_eq!(c.get_react_fiber_key("#el").await.unwrap(), "fiber-key-1");
@@ -1023,14 +1059,14 @@ mod tests {
 
     #[tokio::test]
     async fn fiber_key_non_string_yields_empty() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[PAYLOAD_OK, CdpReply::eval_value(Value::Null)]);
         assert_eq!(c.get_react_fiber_key("#el").await.unwrap(), "");
     }
 
     #[tokio::test]
     async fn react_click_ok_not_found_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_bool(true),
@@ -1045,7 +1081,7 @@ mod tests {
 
     #[tokio::test]
     async fn react_set_input_ok_not_found_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_bool(true),
@@ -1060,7 +1096,7 @@ mod tests {
 
     #[tokio::test]
     async fn select_react_component_returns_value() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_string("{\"fiber\":1}"),
@@ -1074,7 +1110,7 @@ mod tests {
 
     #[tokio::test]
     async fn set_value_ok_not_found_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.script(&[
             PAYLOAD_OK,
             CdpReply::eval_bool(true),
@@ -1091,7 +1127,7 @@ mod tests {
 
     #[tokio::test]
     async fn wait_for_selector_finds_times_out_and_errors() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         // Found on the second poll.
         server.script(&[CdpReply::eval_bool(false), CdpReply::eval_bool(true)]);
         c.wait_for_selector("#el", 10_000).await.unwrap();
@@ -1108,7 +1144,7 @@ mod tests {
 
     #[tokio::test]
     async fn wait_for_text_change_detects_timeout_and_error() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         // Text stays "old" twice, then changes.
         server.script(&[
             CdpReply::eval_string("old"),
@@ -1130,7 +1166,7 @@ mod tests {
 
     #[tokio::test]
     async fn wait_for_network_idle_variants() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.add_rule("getPendingNetworkRequests", CdpReply::eval_i64(2));
         // Pending count drains to zero.
         server.script(&[PAYLOAD_OK, CdpReply::eval_i64(3), CdpReply::eval_i64(0)]);
@@ -1148,7 +1184,7 @@ mod tests {
 
     #[tokio::test]
     async fn wait_for_react_update_variants() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         server.add_rule("getReactCommitCounter", CdpReply::eval_i64(1));
         // Counter advances past the initial value.
         server.script(&[
@@ -1170,7 +1206,7 @@ mod tests {
 
     #[tokio::test]
     async fn poll_eval_variants() {
-        let (server, mut c) = controller().await;
+        let (server, c) = controller().await;
         // Truthy on first poll.
         server.script(&[CdpReply::eval_bool(true)]);
         let v = c.poll_eval("window.ready", 5_000, 50).await.unwrap();
@@ -1199,7 +1235,7 @@ mod tests {
         let (_server, c) = controller().await;
         c.close();
         // Sends after close fail (writer exited or channel closed).
-        let mut c2 = c;
+        let c2 = c;
         let result = c2.eval("1").await;
         assert!(result.is_err(), "expected error after close: {result:?}");
     }

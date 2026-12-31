@@ -231,6 +231,19 @@ async fn back_home_recent_press_key_rotate_clipboard_clear() {
     let adb = adb();
     let serial = json!({"serial": "dev-t"});
 
+    // Clipboard retrieval goes through the io.appium.settings flow — stub it
+    // as installed and answering the broadcast with a base64 payload.
+    adb.shell_text(
+        "pm path io.appium.settings",
+        "package:/data/app/io.appium.settings/base.apk\n",
+    );
+    adb.shell_text("getprop ro.build.version.sdk", "34\n");
+    adb.shell_text("default_input_method", "com.google.ime/.LatinIme\n");
+    adb.shell_text(
+        "clipboard.get",
+        "Broadcasting: Intent\nBroadcast completed: result=-1, data=\"aGk=\"\n",
+    );
+
     for (tool_name, result) in [
         ("back", back::BackTool::new().execute(&serial).await),
         ("home", home::HomeTool::new().execute(&serial).await),
@@ -276,7 +289,7 @@ async fn back_home_recent_press_key_rotate_clipboard_clear() {
     assert!(adb.saw_request("input keyevent KEYCODE_ENTER"));
     assert!(adb.saw_request("user_rotation 1"));
     assert!(adb.saw_request("clipper.set"));
-    assert!(adb.saw_request("clipper.get"));
+    assert!(adb.saw_request("clipboard.get"));
     assert!(adb.saw_request("KEYCODE_MOVE_END"));
 }
 
@@ -1458,7 +1471,10 @@ async fn webview_tool_session_commands_succeed() {
             "findme-text",
             CdpReply::eval_string(r#"[{"tag":"div","text":"findme-text"}]"#),
         ),
-        ("screenshot requested", CdpReply::eval_string("shot-data")),
+        (
+            "captureScreenshot",
+            CdpReply::Result(json!({"data": "c2hvdA=="})),
+        ),
         (
             "outerHTML",
             CdpReply::eval_string("<html><body>x</body></html>"),

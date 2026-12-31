@@ -13,7 +13,8 @@ La herramienta almacena en caché el último `apkPath` y `packageName` usados en
 <!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| package | string | ✓ | Nombre del paquete de la aplicación. Requerido en la primera llamada; se almacena en caché para llamadas posteriores. |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | Nombre del paquete de la aplicación. Requerido en la primera llamada; se almacena en caché para llamadas posteriores. |
 | serial | string |  | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
 <!-- TOOL_PARAMETERS_END -->
 

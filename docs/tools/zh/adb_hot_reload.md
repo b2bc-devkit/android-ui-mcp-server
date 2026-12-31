@@ -13,7 +13,8 @@
 <!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| package | string | ✓ | 应用的包名。首次调用时必填；后续调用会缓存。 |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | 应用的包名。首次调用时必填；后续调用会缓存。 |
 | serial | string |  | 连接多个设备时的可选设备序列号 |
 <!-- TOOL_PARAMETERS_END -->
 

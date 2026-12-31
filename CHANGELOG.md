@@ -5,7 +5,79 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.4] — 2026-12-30
+
+### Fixed
+- **WebView commands no longer freeze the MCP server.** The DevTools HTTP
+  client read responses with `read_to_end`, but the WebView debugger keeps
+  the connection open after answering — every `connect` waited for an EOF
+  that never arrived. Responses are now framed by `Content-Length`/chunked
+  encoding, the WebSocket handshake and every CDP command have timeouts, and
+  failed connects clean up their `adb forward` tunnels.
+- **MCP tool calls now execute concurrently.** The JSON-RPC loop processed
+  requests strictly one at a time, so a single slow WebView command blocked
+  even trivial calls such as `adb_devices` — and one wedged command froze
+  the whole AI session permanently. Calls are dispatched in parallel with
+  responses matched by request id, writes serialized, and cancellation
+  closing out in-flight invocations instead of leaking active rows.
+- **`pw_wait_for_*` no longer starve other WebView commands.** Wait and poll
+  tools held the session mutex for their entire polling loop, so the click
+  or evaluation that was supposed to satisfy the wait could not run until
+  the wait timed out. The controller is now a cheap cloneable handle over
+  the CDP connection actor (which multiplexes commands by message id), and
+  wait tools release the session lock immediately after cloning it.
+- **React DevTools-style queries find React 18 roots.** Fiber detection only
+  matched `__reactFiber`/`__reactInternalInstance` keys, but `createRoot`
+  containers carry `__reactContainer` — so `pw_get_react_tree` and
+  `pw_dump_react_tree` returned vacuous `null` trees on modern apps. The
+  lookup now recognizes container keys and descends into the subtree when
+  the anchor element itself is above the React root.
+- **WebView connect validates renderer liveness.** Connecting to a suspended
+  or destroyed renderer (background WebView) installed a dead session in
+  which every command timed out; the `Runtime.enable` handshake now acts as
+  a liveness probe and fails the connect with an actionable error.
+- **`adb_hot_reload` actually hot-reloads.** The previous implementation
+  only broadcast an intent nothing listens to. It now verifies the package
+  is installed, pushes the rebuilt APK, reinstalls it with `pm install -r`
+  (preserving app data), restarts the app and reports per-stage outcomes.
+  The `apkPath` is cached per package for the server session, so repeat
+  reloads can omit it as documented.
+- **Clipboard works on Android 10+.** `ui_set_clipboard` broadcasts to a
+  receiver that does not exist; it now uses the running UiAutomator2 server.
+  `ui_get_clipboard` implements the Appium Settings IME flow (installing
+  `io.appium.settings` when missing, explicit `ClipboardReceiver` broadcast,
+  base64 payload decode, original IME restored).
+- **`ui_ocr` reads real screen content.** OCR preferred the raw framebuffer
+  path that yields black images on emulators; it now captures through the
+  same working screencap path as screenshots.
+- **`adb_screenshot` honors `region`, `scale` and `quality`.** The
+  parameters were accepted and silently ignored; captures are now cropped,
+  scaled and JPEG-encoded as requested, with the applied transformations
+  reported in the response.
+- **`ui_click_by_text` matches content descriptions.** Elements whose label
+  lives in `content-desc` rather than `text` (icon buttons, accessibility
+  labels) are now found and clicked.
+- **`ui_webview getText` works without a selector.** It is documented as
+  extracting all page text but required one; it now defaults to `body`.
+- **`ui_webview screenshot` captures real images.** The command evaluated a
+  placeholder script pointing at a `pw_screenshot` tool that does not exist;
+  it now uses CDP `Page.captureScreenshot` and returns base64 PNG data.
+- **`ui_webview findByText` no longer breaks on any input.** The generated
+  XPath expression embedded the search text without escaping, producing a
+  JavaScript syntax error for every query; the expression is now built with
+  proper string concatenation.
+- **WebView commands survive page navigation.** The payload-injection cache
+  stayed true after navigation destroyed the page's JS context, leaving
+  console capture and every payload-backed command broken until reconnect.
+  The payload now re-evaluates on each command — the in-page guard makes
+  that cheap and preserves collected state.
+- **`adb_hot_reload` also caches the package name.** Both `package` and
+  `apkPath` can be omitted on repeat calls within the server session, as
+  the documentation always promised.
+
 ## [3.3.3] — 2026-12-30
+
+
 
 ### Changed
 - **Replaced the application icon with the new Android/server artwork.** All

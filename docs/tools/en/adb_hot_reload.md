@@ -13,7 +13,8 @@ The tool caches the last used `apkPath` and `packageName` in-memory for the life
 <!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| package | string | ✓ | Package name to reload |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | Package name to reload. Optional after the first call — the last used package is cached for the server session |
 | serial | string |  | Optional device serial to target when multiple Android devices are connected |
 <!-- TOOL_PARAMETERS_END -->
 

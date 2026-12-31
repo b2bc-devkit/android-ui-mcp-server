@@ -13,7 +13,8 @@ Das Tool speichert den zuletzt verwendeten `apkPath` und `packageName` im Speich
 <!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| package | string | ✓ | Paketname der App. Beim ersten Aufruf erforderlich; für nachfolgende Aufrufe zwischengespeichert. |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | Paketname der App. Beim ersten Aufruf erforderlich; für nachfolgende Aufrufe zwischengespeichert. |
 | serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
 <!-- TOOL_PARAMETERS_END -->
 

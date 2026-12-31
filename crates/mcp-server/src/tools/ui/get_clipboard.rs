@@ -17,7 +17,7 @@ impl McpTool for GetClipboardTool {
     }
 
     fn description(&self) -> &str {
-        "Get the current clipboard content from the device (via the `clipper` broadcast)."
+        "Get the current clipboard content from the device."
     }
 
     fn input_schema(&self) -> Value {
@@ -48,6 +48,11 @@ impl McpTool for GetClipboardTool {
         data.insert("success".into(), json!(result.success));
         if let Some(output) = &result.output {
             data.insert("output".into(), json!(output));
+            if result.success {
+                // The clipboard text itself, spelled out for clients that
+                // should not have to know which field carries it.
+                data.insert("text".into(), json!(output));
+            }
         }
         if let Some(error) = &result.error {
             if result.success {

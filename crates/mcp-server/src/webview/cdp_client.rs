@@ -13,12 +13,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
+/// Timeout for the WebSocket handshake with the DevTools endpoint. ADB
+/// forward sockets accept TCP connections even when the device side is
+/// broken, so an unbounded handshake could stall a connect forever.
+const WS_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Pending CDP response channels keyed by message ID.
 type PendingMap =
     Arc<Mutex<std::collections::HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
 
 /// CDP client — manages a WebSocket connection to a Chrome/WebView debugging port.
-#[derive(Debug)]
+///
+/// Cheap to clone: the client is a handle to the connection actor task, so
+/// clones share the same WebSocket and multiplex commands by message id.
+#[derive(Debug, Clone)]
 pub struct CdpClient {
     sender: mpsc::UnboundedSender<CdpCommand>,
 }
@@ -51,12 +59,17 @@ impl CdpClient {
                 "CDP WebSocket URL must be localhost-only, got: {ws_url}"
             ));
         }
-        let (ws_stream, _) = tokio_tungstenite::connect_async(ws_url)
-            .await
-            .map_err(|e| {
-                log::error!("[cdp_client::connect] WebSocket connect error: {e}");
-                format!("WebSocket connect error: {e}")
-            })?;
+        let (ws_stream, _) =
+            tokio::time::timeout(WS_CONNECT_TIMEOUT, tokio_tungstenite::connect_async(ws_url))
+                .await
+                .map_err(|_| {
+                    log::error!("[cdp_client::connect] WebSocket connect to {ws_url} timed out");
+                    format!("WebSocket connect timed out after {WS_CONNECT_TIMEOUT:?}")
+                })?
+                .map_err(|e| {
+                    log::error!("[cdp_client::connect] WebSocket connect error: {e}");
+                    format!("WebSocket connect error: {e}")
+                })?;
         log::info!("[cdp_client::connect] WebSocket connected to {ws_url}");
 
         let (mut write, mut read) = ws_stream.split();

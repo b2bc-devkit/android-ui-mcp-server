@@ -1,5 +1,6 @@
 //! UI module — UIAutomator2 bridge for Android UI automation.
 
+pub mod clipboard;
 mod selector_engine;
 mod ui_automator_bridge;
 mod uia2_http;

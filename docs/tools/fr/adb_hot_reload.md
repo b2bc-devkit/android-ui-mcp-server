@@ -13,7 +13,8 @@ L'outil met en cache les derniers `apkPath` et `packageName` utilisés en mémoi
 <!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
 |-----------|------|----------|-------------|
-| package | string | ✓ | Nom du package de l'application. Requis au premier appel ; mis en cache pour les appels suivants. |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | Nom du package de l'application. Requis au premier appel ; mis en cache pour les appels suivants. |
 | serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
 <!-- TOOL_PARAMETERS_END -->
 

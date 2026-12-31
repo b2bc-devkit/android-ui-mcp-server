@@ -654,7 +654,7 @@ async fn handle_tcp_mcp_session<R, W>(
 ) -> anyhow::Result<()>
 where
     R: AsyncRead + Unpin,
-    W: AsyncWrite + Unpin,
+    W: AsyncWrite + Unpin + Send + 'static,
 {
     log::trace!("[daemon::handle_tcp_mcp_session] entered, conn_id={connection_id}");
     // The agent_id is assigned after `initialize` (which carries clientInfo).

@@ -1,4 +1,4 @@
-use crate::tools::pw::helpers::{lock_session, opt_number};
+use crate::tools::pw::helpers::{clone_controller, opt_number};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
@@ -41,16 +41,14 @@ impl McpTool for WaitForNetworkIdleTool {
     async fn execute(&self, args: &Value) -> ToolResult {
         log::trace!("[pw_wait_for_network_idle] called with args: {args:?}");
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
-        let result = match lock_session().await {
-            Ok(mut guard) => {
-                let session = guard.as_mut().expect("session guard checked");
-                session.controller.wait_for_network_idle(timeout_ms).await
-            }
+        let controller = match clone_controller().await {
+            Ok(c) => c,
             Err(e) => {
                 log::error!("[pw_wait_for_network_idle] error: {e:?}");
                 return e;
             }
         };
+        let result = controller.wait_for_network_idle(timeout_ms).await;
         match result {
             Ok(()) => {
                 let mut data = serde_json::Map::new();

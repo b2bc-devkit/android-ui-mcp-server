@@ -723,6 +723,17 @@ impl UiAutomatorServers {
         self.session_call(serial, fetch_screenshot)
     }
 
+    /// `POST /session/:id/appium/device/set_clipboard` — write the device
+    /// clipboard. Clipboard writes are unrestricted on every API level, so
+    /// this always works while the server runs. `Some(())` when written,
+    /// `None` when no server is running or the write failed — callers use
+    /// their own fallback then.
+    pub fn set_clipboard(&self, serial: Option<&str>, text: &str) -> Option<()> {
+        self.session_call(serial, |port, session| {
+            post_set_clipboard(port, session, text)
+        })
+    }
+
     /// Pick `(serial, port, session_id)` of the running entry for `serial`
     /// (or the single tracked device when `serial` is `None`).
     fn running_session(&self, serial: Option<&str>) -> Option<(String, u16, String)> {
@@ -1061,6 +1072,30 @@ fn post_actions(port: u16, session_id: &str, actions: &str) -> Result<(), Source
     }
     Err(SourceError::Other(format!(
         "actions failed (HTTP {}): {}",
+        response.status,
+        error_message(&body)
+    )))
+}
+
+/// `POST /session/:id/appium/device/set_clipboard` — writes `text` to the
+/// device clipboard as base64-encoded plaintext (the wire format Appium
+/// drivers use).
+fn post_set_clipboard(port: u16, session_id: &str, text: &str) -> Result<(), SourceError> {
+    use base64::Engine;
+    let content = base64::engine::general_purpose::STANDARD.encode(text.as_bytes());
+    let path = format!("/session/{session_id}/appium/device/set_clipboard");
+    let body = serde_json::json!({"content": content, "contentType": "plaintext"}).to_string();
+    let response = uia2_http::request(port, "POST", &path, Some(&body), SOURCE_TIMEOUT)
+        .map_err(SourceError::Other)?;
+    if response.status == 200 {
+        return Ok(());
+    }
+    let body = json_body(&response).map_err(SourceError::Other)?;
+    if is_invalid_session(response.status, &body) {
+        return Err(SourceError::InvalidSession);
+    }
+    Err(SourceError::Other(format!(
+        "set_clipboard failed (HTTP {}): {}",
         response.status,
         error_message(&body)
     )))

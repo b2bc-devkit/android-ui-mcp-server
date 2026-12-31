@@ -36,8 +36,8 @@ impl McpTool for ScreenshotTool {
                         "height": { "type": "number" }
                     }
                 },
-                "quality": { "type": "number", "description": "Optional JPEG quality (1-100). If specified, the mimeType is intended to be image/jpeg (PNG is still returned for now)" },
-                "scale": { "type": "number", "description": "Optional scale factor to apply to the screenshot" },
+                "quality": { "type": "number", "description": "Optional JPEG quality (1-100). If specified, the screenshot is encoded as JPEG and mimeType is image/jpeg" },
+                "scale": { "type": "number", "description": "Optional scale factor to apply to the screenshot (e.g. 0.5 halves the resolution)" },
                 "serial": { "type": "string", "description": "Optional device serial to target when multiple Android devices are connected" }
             },
             "required": []
@@ -69,7 +69,7 @@ impl McpTool for ScreenshotTool {
         //    falling back to the remote-file + pull route when the stream is
         //    not a complete PNG (e.g. shell v1 devices that mangle binary
         //    output).
-        let bytes = match crate::ui::uia2_server::servers().screenshot(serial) {
+        let raw_bytes = match crate::ui::uia2_server::servers().screenshot(serial) {
             Some(b) if is_complete_png(&b) => {
                 log::debug!(
                     "[adb_screenshot] captured {} bytes via UiAutomator2 server",
@@ -89,6 +89,22 @@ impl McpTool for ScreenshotTool {
                     Err(error) => return failure(error, serial),
                 }
             }
+        };
+
+        // Apply the optional transforms (crop → scale → encode). When none
+        // are requested the original PNG bytes pass through untouched —
+        // zero-cost fast path.
+        let transforms_requested = region.is_some() || scale.is_some() || quality.is_some();
+        let (bytes, mime_type) = if transforms_requested {
+            match apply_transforms(&raw_bytes, region, scale, quality) {
+                Ok(pair) => pair,
+                Err(e) => {
+                    log::error!("[adb_screenshot] transform error: {e}");
+                    return failure(Some(e), serial);
+                }
+            }
+        } else {
+            (raw_bytes, "image/png".to_string())
         };
         let base64_data = base64::engine::general_purpose::STANDARD.encode(&bytes);
 
@@ -118,7 +134,7 @@ impl McpTool for ScreenshotTool {
         let mut data = serde_json::Map::new();
         data.insert("success".into(), json!(true));
         data.insert("base64".into(), json!(base64_data));
-        data.insert("mimeType".into(), json!("image/png"));
+        data.insert("mimeType".into(), json!(mime_type));
         if let Some(out) = output_path {
             data.insert("path".into(), json!(out));
         } else {
@@ -132,11 +148,11 @@ impl McpTool for ScreenshotTool {
         data.insert("coordinateSystem".into(), json!("device-pixels"));
         if let Some(q) = quality {
             data.insert("quality".into(), json!(q));
-            data.insert("qualityApplied".into(), json!(false));
+            data.insert("qualityApplied".into(), json!(true));
         }
         if let Some(sc) = scale {
             data.insert("scale".into(), json!(sc));
-            data.insert("scaleApplied".into(), json!(false));
+            data.insert("scaleApplied".into(), json!(true));
         }
         if let Some(r) = region {
             data.insert("region".into(), json!(r));
@@ -150,6 +166,87 @@ impl McpTool for ScreenshotTool {
 
         log::trace!("[adb_screenshot] completed successfully");
         ToolResult::ok(data)
+    }
+}
+
+/// Apply the optional crop/scale/encode transforms to raw PNG screenshot
+/// bytes. Crop runs first (in device pixels), then scaling, then encoding —
+/// JPEG when `quality` is given, PNG otherwise.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "f64 region/scale args -> u32 pixels; values are validated finite/positive and clamped to image bounds"
+)]
+fn apply_transforms(
+    raw: &[u8],
+    region: Option<&Value>,
+    scale: Option<f64>,
+    quality: Option<u64>,
+) -> Result<(Vec<u8>, String), String> {
+    let img =
+        image::load_from_memory(raw).map_err(|e| format!("Failed to decode screenshot: {e}"))?;
+
+    // 1. Crop to the requested region, clamped to the image bounds.
+    let img = if let Some(r) = region {
+        let x = r.get("x").and_then(Value::as_f64).unwrap_or(0.0);
+        let y = r.get("y").and_then(Value::as_f64).unwrap_or(0.0);
+        let width = r.get("width").and_then(Value::as_f64).unwrap_or(0.0);
+        let height = r.get("height").and_then(Value::as_f64).unwrap_or(0.0);
+        if ![x, y, width, height].iter().all(|v| v.is_finite()) {
+            return Err("region coordinates must be finite numbers".to_string());
+        }
+        if width <= 0.0 || height <= 0.0 {
+            return Err("region width and height must be positive".to_string());
+        }
+        let crop_x = (x.max(0.0).min(f64::from(u32::MAX)) as u32).min(img.width());
+        let crop_y = (y.max(0.0).min(f64::from(u32::MAX)) as u32).min(img.height());
+        let crop_w =
+            (width.min(f64::from(u32::MAX)) as u32).min(img.width().saturating_sub(crop_x));
+        let crop_h =
+            (height.min(f64::from(u32::MAX)) as u32).min(img.height().saturating_sub(crop_y));
+        if crop_w == 0 || crop_h == 0 {
+            return Err("region is outside the screenshot bounds".to_string());
+        }
+        img.crop_imm(crop_x, crop_y, crop_w, crop_h)
+    } else {
+        img
+    };
+
+    // 2. Scale.
+    let img = if let Some(sc) = scale {
+        if !sc.is_finite() || sc <= 0.0 {
+            return Err("scale must be a positive finite number".to_string());
+        }
+        let new_w = (f64::from(img.width()) * sc)
+            .round()
+            .max(1.0)
+            .min(f64::from(u32::MAX)) as u32;
+        let new_h = (f64::from(img.height()) * sc)
+            .round()
+            .max(1.0)
+            .min(f64::from(u32::MAX)) as u32;
+        img.resize(new_w, new_h, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+
+    // 3. Encode — JPEG when a quality is given, PNG otherwise.
+    let mut buf = Vec::new();
+    if let Some(q) = quality {
+        if !(1..=100).contains(&q) {
+            return Err("quality must be between 1 and 100".to_string());
+        }
+        let quality_u8 =
+            u8::try_from(q).map_err(|_| "quality must be between 1 and 100".to_string())?;
+        let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality_u8);
+        img.write_with_encoder(encoder)
+            .map_err(|e| format!("Failed to encode JPEG screenshot: {e}"))?;
+        Ok((buf, "image/jpeg".to_string()))
+    } else {
+        img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
+            .map_err(|e| format!("Failed to encode PNG screenshot: {e}"))?;
+        Ok((buf, "image/png".to_string()))
     }
 }
 
@@ -266,6 +363,20 @@ mod tests {
         png
     }
 
+    /// Real decodable PNG of a solid-colour image — required for the
+    /// transform tests, which actually decode the capture.
+    fn real_png(width: u32, height: u32) -> Vec<u8> {
+        let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            width,
+            height,
+            image::Rgba([120, 130, 140, 255]),
+        ));
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("encode real png");
+        png
+    }
+
     #[test]
     fn png_validation_requires_signature_and_iend() {
         let mut png = PNG_SIGNATURE.to_vec();
@@ -291,31 +402,100 @@ mod tests {
         fake.shell_text("wm density", "440\n");
         fake.shell_text("getprop ro.sf.lcd_density", "440\n");
         let tool = ScreenshotTool::new();
-        let result = tool
-            .execute(&json!({
-                "serial": SERIAL,
-                "quality": 80,
-                "scale": 0.5,
-                "region": {"x": 1, "y": 2, "width": 3, "height": 4},
-            }))
-            .await;
+        let result = tool.execute(&json!({"serial": SERIAL})).await;
         assert!(result.success, "{:?}", result.error);
         let data = &result.data;
         assert_eq!(data["mimeType"], json!("image/png"));
         assert_eq!(data["serial"], json!(SERIAL));
         assert_eq!(data["wmDensity"], json!("440"));
         assert_eq!(data["lcdDensity"], json!("440"));
-        assert_eq!(data["quality"], json!(80));
-        assert_eq!(data["scale"], json!(0.5));
-        assert_eq!(data["region"]["width"], json!(3));
         // No outputPath → path is null.
         assert!(data["path"].is_null());
-        // base64 decodes back to the PNG bytes.
+        // Without transforms the original capture bytes pass through untouched.
         let b64 = data["base64"].as_str().unwrap();
         let decoded = base64::engine::general_purpose::STANDARD
             .decode(b64)
             .unwrap();
         assert_eq!(decoded, fake_png());
+    }
+
+    #[tokio::test]
+    async fn execute_applies_region_scale_and_quality_transforms() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready(SERIAL)]);
+        fake.on_shell(None, "screencap -p", ShellReply::bytes(real_png(100, 80)));
+        fake.shell_text("wm density", "440\n");
+        fake.shell_text("getprop ro.sf.lcd_density", "440\n");
+        let tool = ScreenshotTool::new();
+        let result = tool
+            .execute(&json!({
+                "serial": SERIAL,
+                "quality": 80,
+                "scale": 0.5,
+                "region": {"x": 10, "y": 20, "width": 40, "height": 40},
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        let data = &result.data;
+        assert_eq!(data["mimeType"], json!("image/jpeg"));
+        assert_eq!(data["quality"], json!(80));
+        assert_eq!(data["qualityApplied"], json!(true));
+        assert_eq!(data["scale"], json!(0.5));
+        assert_eq!(data["scaleApplied"], json!(true));
+        assert_eq!(data["region"]["width"], json!(40));
+        // Crop 40x40 then scale 0.5 → 20x20 JPEG.
+        let b64 = data["base64"].as_str().unwrap();
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .unwrap();
+        let img = image::load_from_memory(&decoded).expect("decode transformed");
+        assert_eq!(img.width(), 20);
+        assert_eq!(img.height(), 20);
+    }
+
+    #[test]
+    fn apply_transforms_validates_inputs() {
+        let png = real_png(20, 20);
+        // Non-positive width.
+        let err = apply_transforms(
+            &png,
+            Some(&json!({"x": 0, "y": 0, "width": 0, "height": 5})),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("positive"), "{err}");
+        // Region fully outside the image.
+        let err = apply_transforms(
+            &png,
+            Some(&json!({"x": 500, "y": 0, "width": 5, "height": 5})),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("outside"), "{err}");
+        // Invalid scale.
+        let err = apply_transforms(&png, None, Some(0.0), None).unwrap_err();
+        assert!(err.contains("scale"), "{err}");
+        // Invalid quality.
+        let err = apply_transforms(&png, None, None, Some(0)).unwrap_err();
+        assert!(err.contains("quality"), "{err}");
+        let err = apply_transforms(&png, None, None, Some(101)).unwrap_err();
+        assert!(err.contains("quality"), "{err}");
+        // Garbage input bytes.
+        let err = apply_transforms(b"not-a-png", None, Some(1.0), None).unwrap_err();
+        assert!(err.contains("decode"), "{err}");
+        // Region clamped to the image bounds succeeds partially outside.
+        let (bytes, mime) = apply_transforms(
+            &png,
+            Some(&json!({"x": 10, "y": 10, "width": 100, "height": 100})),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(mime, "image/png");
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert_eq!(img.width(), 10);
+        assert_eq!(img.height(), 10);
     }
 
     #[tokio::test]

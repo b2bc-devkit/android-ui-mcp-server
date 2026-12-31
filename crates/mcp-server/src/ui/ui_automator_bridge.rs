@@ -364,19 +364,40 @@ impl UiAutomatorBridge {
     }
 
     /// Set clipboard content.
+    ///
+    /// Clipboard writes are unrestricted on every API level. The preferred
+    /// path is the running UiAutomator2 server (the same endpoint Appium
+    /// uses); the legacy `clipper` broadcast — a no-op unless a
+    /// clipper-compatible receiver is installed — is the last-resort
+    /// fallback.
     pub fn set_clipboard(&self, serial: Option<&str>, text: &str) -> AdbResult {
-        // Escape single quotes for the shell wrapper to prevent command injection.
-        // Using single quotes around the value prevents $ ` " \ expansion.
-        let escaped = text.replace('\'', "'\\''");
-        self.manager.shell(
-            serial,
-            &format!("am broadcast -a clipper.set -e text '{escaped}'"),
-        )
+        if crate::ui::uia2_server::servers()
+            .set_clipboard(serial, text)
+            .is_some()
+        {
+            return AdbResult::ok("clipboard set via UiAutomator2 server");
+        }
+        let result = crate::ui::clipboard::set_clipboard_via_broadcast(&self.manager, serial, text);
+        if result.success {
+            return AdbResult::ok(
+                "clipboard set via clipper broadcast (requires a clipper receiver; \
+                 the UiAutomator2 server was unavailable)",
+            );
+        }
+        result
     }
 
     /// Get clipboard content.
+    ///
+    /// Reads through the `io.appium.settings` helper APK (installed on first
+    /// use) with the AppiumIME workaround on API 29+; see
+    /// [`crate::ui::clipboard`]. The clipboard text is returned in
+    /// `AdbResult::output`.
     pub fn get_clipboard(&self, serial: Option<&str>) -> AdbResult {
-        self.manager.shell(serial, "am broadcast -a clipper.get")
+        match crate::ui::clipboard::get_clipboard_text(&self.manager, serial) {
+            Ok(text) => AdbResult::ok(text),
+            Err(e) => AdbResult::err(e),
+        }
     }
 
     /// Rotate the device.
@@ -1083,10 +1104,27 @@ mod tests {
     fn clipboard_rotate_and_clear_dispatch_shell_commands() {
         let adb = adb();
         let b = bridge();
+        // set_clipboard: no UiAutomator2 server in tests → clipper fallback.
         assert!(b.set_clipboard(Some("dev-x"), "it's").success);
         assert!(adb.saw_request("clipper.set -e text 'it'\\''s'"));
-        assert!(b.get_clipboard(Some("dev-x")).success);
-        assert!(adb.saw_request("clipper.get"));
+        // get_clipboard: io.appium.settings flow on API 34 — IME switched to
+        // AppiumIME, explicit-component broadcast, original IME restored.
+        adb.shell_text(
+            "pm path io.appium.settings",
+            "package:/data/app/io.appium.settings/base.apk\n",
+        );
+        adb.shell_text("getprop ro.build.version.sdk", "34\n");
+        adb.shell_text("default_input_method", "com.google.ime/.LatinIme\n");
+        adb.shell_text(
+            "clipboard.get",
+            "Broadcasting: Intent\nBroadcast completed: result=-1, data=\"aGVsbG8=\"\n",
+        );
+        let r = b.get_clipboard(Some("dev-x"));
+        assert!(r.success, "{:?}", r.error);
+        // aGVsbG8= is base64 for "hello".
+        assert_eq!(r.output.as_deref(), Some("hello"));
+        assert!(adb.saw_request("ime set io.appium.settings/.AppiumIME"));
+        assert!(adb.saw_request("ime set com.google.ime/.LatinIme"));
 
         assert!(b.rotate(Some("dev-x"), "landscape").success);
         assert!(adb.saw_request("user_rotation 1"));
@@ -1099,6 +1137,88 @@ mod tests {
 
         assert!(b.clear_text(Some("dev-x")).success);
         assert!(adb.saw_request("KEYCODE_MOVE_END"));
+    }
+
+    #[test]
+    fn get_clipboard_below_api29_skips_ime_switch() {
+        let adb = adb();
+        adb.shell_text(
+            "pm path io.appium.settings",
+            "package:/data/app/io.appium.settings/base.apk\n",
+        );
+        adb.shell_text("getprop ro.build.version.sdk", "28\n");
+        adb.shell_text(
+            "clipboard.get",
+            "Broadcasting: Intent\nBroadcast completed: result=-1, data=\"d29yZA==\"\n",
+        );
+        let b = bridge();
+        let r = b.get_clipboard(Some("dev-x"));
+        assert!(r.success, "{:?}", r.error);
+        // d29yZA== is base64 for "word".
+        assert_eq!(r.output.as_deref(), Some("word"));
+        assert!(!adb.saw_request("ime set io.appium.settings/.AppiumIME"));
+    }
+
+    #[test]
+    fn get_clipboard_empty_clipboard_returns_empty_text() {
+        let adb = adb();
+        adb.shell_text(
+            "pm path io.appium.settings",
+            "package:/data/app/io.appium.settings/base.apk\n",
+        );
+        adb.shell_text("getprop ro.build.version.sdk", "34\n");
+        adb.shell_text("default_input_method", "com.google.ime/.LatinIme\n");
+        adb.shell_text(
+            "clipboard.get",
+            "Broadcasting: Intent\nBroadcast completed: result=-1, data=\"\"\n",
+        );
+        let b = bridge();
+        let r = b.get_clipboard(Some("dev-x"));
+        assert!(r.success, "{:?}", r.error);
+        assert_eq!(r.output.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn get_clipboard_no_receiver_is_an_error() {
+        let adb = adb();
+        adb.shell_text(
+            "pm path io.appium.settings",
+            "package:/data/app/io.appium.settings/base.apk\n",
+        );
+        adb.shell_text("getprop ro.build.version.sdk", "34\n");
+        adb.shell_text("default_input_method", "com.google.ime/.LatinIme\n");
+        // result=0 — nobody answered the broadcast.
+        adb.shell_text(
+            "clipboard.get",
+            "Broadcasting: Intent\nBroadcast completed: result=0\n",
+        );
+        let b = bridge();
+        let r = b.get_clipboard(Some("dev-x"));
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("no clipboard data"));
+        // The original IME is restored even on failure.
+        assert!(adb.saw_request("ime set com.google.ime/.LatinIme"));
+    }
+
+    #[test]
+    fn get_clipboard_installs_settings_apk_when_missing() {
+        let adb = adb();
+        // Default shell replies succeed with empty output → `pm path` finds
+        // no package → the install path runs (push + pm install + cleanup)
+        // with the test-seeded fake APK — no network.
+        adb.shell_text("pm install", "Success\n");
+        adb.shell_text("getprop ro.build.version.sdk", "34\n");
+        adb.shell_text("default_input_method", "com.google.ime/.LatinIme\n");
+        adb.shell_text(
+            "clipboard.get",
+            "Broadcasting: Intent\nBroadcast completed: result=-1, data=\"QQ==\"\n",
+        );
+        let b = bridge();
+        let r = b.get_clipboard(Some("dev-x"));
+        assert!(r.success, "{:?}", r.error);
+        assert_eq!(r.output.as_deref(), Some("A"));
+        assert!(adb.saw_request("pm install"));
+        assert!(adb.saw_request("settings_apk.apk"));
     }
 
     #[test]

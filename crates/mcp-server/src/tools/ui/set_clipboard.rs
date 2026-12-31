@@ -17,7 +17,7 @@ impl McpTool for SetClipboardTool {
     }
 
     fn description(&self) -> &str {
-        "Set the clipboard content on the device (via the `clipper` broadcast)."
+        "Set the clipboard content on the device."
     }
 
     fn input_schema(&self) -> Value {

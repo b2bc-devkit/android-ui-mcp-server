@@ -12,9 +12,9 @@ Captures the current screen and returns it as a base64-encoded PNG. Optionally c
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | outputPath | string |  | Optional local path to save the screenshot file |
-| quality | number |  | Optional JPEG quality (1-100). If specified, the mimeType is intended to be image/jpeg (PNG is still returned for now) |
+| quality | number |  | Optional JPEG quality (1-100). If specified, the screenshot is encoded as JPEG and mimeType is image/jpeg |
 | region | object |  | Optional crop region { x, y, width, height } in device pixels |
-| scale | number |  | Optional scale factor to apply to the screenshot |
+| scale | number |  | Optional scale factor to apply to the screenshot (e.g. 0.5 halves the resolution) |
 | serial | string |  | Optional device serial to target when multiple Android devices are connected |
 <!-- TOOL_PARAMETERS_END -->
 

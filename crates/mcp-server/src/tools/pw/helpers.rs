@@ -14,6 +14,22 @@ pub(crate) async fn lock_session()
     }
 }
 
+/// Clone the session's controller handle while holding the session lock only
+/// for the duration of the clone. Long-running operations (waits, polls) MUST
+/// use this instead of holding the guard across the wait: the controller is
+/// concurrency-safe (the CDP connection is an actor that multiplexes commands
+/// by message id), and holding the lock across a multi-second poll starves
+/// every other WebView command — including the very interactions the wait is
+/// waiting for — until it times out.
+pub(crate) async fn clone_controller() -> Result<crate::playwright::PlaywrightController, ToolResult>
+{
+    let guard = lock_session().await?;
+    let session = guard.as_ref().expect("session guard checked");
+    let controller = session.controller.clone();
+    drop(guard);
+    Ok(controller)
+}
+
 /// Extract a required string argument, returning a `ToolResult` error if missing.
 #[expect(
     clippy::option_if_let_else,

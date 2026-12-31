@@ -13,7 +13,8 @@ Narzędzie buforuje ostatnio używane `apkPath` i `packageName` w pamięci przez
 <!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
 |-----------|------|----------|-------------|
-| package | string | ✓ | Nazwa pakietu aplikacji. Wymagane przy pierwszym wywołaniu; buforowane dla kolejnych wywołań. |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | Nazwa pakietu aplikacji. Wymagane przy pierwszym wywołaniu; buforowane dla kolejnych wywołań. |
 | serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
 <!-- TOOL_PARAMETERS_END -->
 

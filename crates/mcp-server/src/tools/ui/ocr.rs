@@ -24,30 +24,21 @@ impl OcrTool {
 
 /// Capture a full-device screenshot and return it as an `image::DynamicImage`.
 ///
-/// Uses the ADB `framebuffer:` service (one round-trip, raw RGBA) and falls
-/// back to `screencap -p` + pull when the device's framebuffer format isn't
-/// supported.
+/// Preference order mirrors the other capture tools: the persistent
+/// UiAutomator2 server (one local HTTP round trip), then `screencap -p` +
+/// pull. The raw `framebuffer:` service is intentionally NOT used: on modern
+/// emulators it returns a validly-decoded but entirely black frame (the
+/// virtio GPU never writes the legacy framebuffer), which silently produced
+/// empty OCR results.
 fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, String> {
     use crate::adb::AdbManager;
+    if let Some(bytes) = crate::ui::uia2_server::servers().screenshot(serial)
+        && let Ok(img) = image::load_from_memory(&bytes)
+    {
+        return Ok(img);
+    }
     let manager = AdbManager::new()?;
-
-    match manager.framebuffer(serial) {
-        Ok(img) => return Ok(framebuffer_to_image(img)),
-        Err(e) => {
-            log::debug!("[ui_ocr] framebuffer unavailable ({e}), falling back to screencap+pull");
-        }
-    }
     capture_screenshot_via_screencap(&manager, serial)
-}
-
-/// Wrap a raw framebuffer as a `DynamicImage`. RGBX_8888 framebuffers carry
-/// an undefined X byte in the alpha slot, so alpha is forced opaque —
-/// otherwise the PNG handed to tesseract could be (partly) transparent.
-fn framebuffer_to_image(mut img: image::RgbaImage) -> image::DynamicImage {
-    for px in img.pixels_mut() {
-        px.0[3] = u8::MAX;
-    }
-    image::DynamicImage::ImageRgba8(img)
 }
 
 /// Remote path for the `screencap -p` artifact. Fixed so fake-ADB
@@ -404,8 +395,7 @@ mod tests {
         reason = "FakeAdb is an RAII guard that must stay alive for the whole test"
     )]
     use super::{
-        CropRegion, OcrTool, framebuffer_to_image, parse_region, parse_tsv, remote_screenshot_path,
-        run_tesseract,
+        CropRegion, OcrTool, parse_region, parse_tsv, remote_screenshot_path, run_tesseract,
     };
     use crate::adb::{AdbResult, adb_pull_result_next, adb_shell_result_next};
     use crate::testutil::{EnvGuard, FakeAdb, FakeDevice, ShellReply};
@@ -413,13 +403,6 @@ mod tests {
     use serde_json::json;
     use std::path::PathBuf;
     use std::sync::OnceLock;
-
-    #[test]
-    fn framebuffer_to_image_forces_opaque_alpha() {
-        let raw = image::RgbaImage::from_raw(2, 1, vec![10, 20, 30, 0, 40, 50, 60, 7]).unwrap();
-        let img = framebuffer_to_image(raw).into_rgba8();
-        assert_eq!(img.into_raw(), vec![10, 20, 30, 255, 40, 50, 60, 255]);
-    }
 
     #[test]
     fn parse_region_validates_and_clamps() {
@@ -499,6 +482,20 @@ mod tests {
     #[cfg(not(windows))]
     const TESSERACT_EXE: &str = "tesseract";
 
+    /// PNG bytes of a solid-colour `width`x`height` image — the canonical
+    /// screencap fixture now that capture prefers the screencap+pull path.
+    fn solid_png(width: u32, height: u32, px: [u8; 4]) -> Vec<u8> {
+        let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            width,
+            height,
+            image::Rgba(px),
+        ));
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("encode solid png");
+        png
+    }
+
     fn fake_tesseract_dir() -> PathBuf {
         static DIR: OnceLock<PathBuf> = OnceLock::new();
         DIR.get_or_init(|| {
@@ -553,12 +550,11 @@ mod tests {
         env.remove("MCP_TEST_TESSERACT_EXIT");
 
         let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr")]);
-        // 100x50 framebuffer → capture without any shell/screencap.
-        let mut rgba = vec![0u8; 100 * 50 * 4];
-        for px in rgba.as_chunks_mut::<4>().0 {
-            px.copy_from_slice(&[200, 200, 200, 255]);
-        }
-        adb.set_framebuffer(100, 50, rgba);
+        // 100x50 screencap PNG seeded at the deterministic remote path.
+        adb.seed_file(
+            remote_screenshot_path().as_str(),
+            solid_png(100, 50, [200, 200, 200, 255]),
+        );
 
         let r = OcrTool::new()
             .execute(&json!({
@@ -594,7 +590,7 @@ mod tests {
         env.set("MCP_TEST_TESSERACT_EXIT", "3");
 
         let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr2")]);
-        // No framebuffer → screencap+pull path; seed the deterministic
+        // Capture goes through screencap+pull; seed the deterministic
         // remote path with a real PNG.
         let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
             20,
@@ -616,14 +612,14 @@ mod tests {
 
     #[tokio::test]
     async fn ocr_capture_failures_surface_errors() {
-        // No device at all → shell/framebuffer calls fail.
+        // No device at all → capture shell calls fail.
         {
             let _adb = FakeAdb::start_with(vec![]);
             let r = OcrTool::new().execute(&json!({"serial": "ghost"})).await;
             assert!(!r.success);
         }
 
-        // Device present but screencap fails and no framebuffer.
+        // Device present but screencap fails.
         let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr3")]);
         adb.on_shell(
             Some("dev-ocr3"),
@@ -638,7 +634,7 @@ mod tests {
     #[tokio::test]
     async fn ocr_pull_failure_surfaces_error() {
         let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr4")]);
-        // No framebuffer → screencap path; screencap "succeeds" but the remote
+        // Screencap "succeeds" but the remote
         // file was never seeded → pull fails and the cleanup arm runs.
         let r = OcrTool::new().execute(&json!({"serial": "dev-ocr4"})).await;
         assert!(!r.success);
@@ -657,7 +653,7 @@ mod tests {
         };
 
         // screencap fails with error=None → "screencap failed" fallback.
-        // No framebuffer → via_screencap; screencap is the first shell call.
+        // screencap is the first capture shell call.
         {
             let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr8")]);
             adb_shell_result_next("dev-ocr8", no_err());
@@ -745,12 +741,11 @@ mod tests {
         env.set("PATH", dir.display().to_string());
 
         let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr5")]);
-        // Framebuffer supplies the screenshot without shell/screencap.
-        let mut rgba = vec![0u8; 4 * 4 * 4];
-        for px in rgba.as_chunks_mut::<4>().0 {
-            px.copy_from_slice(&[255, 255, 255, 255]);
-        }
-        adb.set_framebuffer(4, 4, rgba);
+        // Seeded screencap PNG supplies the screenshot.
+        adb.seed_file(
+            remote_screenshot_path().as_str(),
+            solid_png(4, 4, [255, 255, 255, 255]),
+        );
 
         let r = OcrTool::new().execute(&json!({"serial": "dev-ocr5"})).await;
         assert!(!r.success);

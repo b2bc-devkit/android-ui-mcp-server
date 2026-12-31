@@ -13,7 +13,8 @@
 <!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| package | string | ✓ | ऐप का पैकेज नाम। पहली कॉल पर आवश्यक; बाद की कॉल के लिए कैश किया जाता है। |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | ऐप का पैकेज नाम। पहली कॉल पर आवश्यक; बाद की कॉल के लिए कैश किया जाता है। |
 | serial | string |  | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 <!-- TOOL_PARAMETERS_END -->
 

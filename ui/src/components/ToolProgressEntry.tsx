@@ -78,8 +78,10 @@ export function ToolProgressEntryItem({
 }: ToolProgressEntryItemProps): React.ReactElement {
   const hasTransfer = entry.totalBytes > 0;
   const isCompleted = entry.stage === 'completed';
+  const isFailed = entry.stage === 'failed';
+  const isFinished = isCompleted || isFailed;
   const retentionDeadlineMs =
-    isCompleted && entry.completedAt ? entry.completedAt + TOOL_PROGRESS_RETENTION_MS_UI : null;
+    isFinished && entry.completedAt ? entry.completedAt + TOOL_PROGRESS_RETENTION_MS_UI : null;
   const nowMs = useNowUntil(retentionDeadlineMs);
   const remainingMs =
     retentionDeadlineMs !== null ? Math.max(0, retentionDeadlineMs - nowMs) : null;
@@ -114,7 +116,7 @@ export function ToolProgressEntryItem({
       >
         <Space size={8} wrap>
           <Typography.Text code>{entry.toolName}</Typography.Text>
-          <Tag color="green">{t('ran')}</Tag>
+          <Tag color={isFailed ? 'red' : 'green'}>{isFailed ? t('err') : t('ran')}</Tag>
           <Typography.Text type="secondary" style={FONT_SIZE_10_STYLE}>
             {ts.date} {ts.time}
           </Typography.Text>
@@ -131,8 +133,8 @@ export function ToolProgressEntryItem({
     <div>
       <Space size={8} wrap style={entrySpaceStyle}>
         <Typography.Text code>{entry.toolName}</Typography.Text>
-        {isCompleted ? (
-          <Tag color="green">{t('ran')}</Tag>
+        {isFinished ? (
+          <Tag color={isFailed ? 'red' : 'green'}>{isFailed ? t('err') : t('ran')}</Tag>
         ) : (
           <Tag color="processing" icon={<Codicon name="sync" spin />}>
             {t('running')}
@@ -141,7 +143,7 @@ export function ToolProgressEntryItem({
         <Typography.Text type="secondary" style={FONT_SIZE_10_STYLE}>
           {ts.date} {ts.time}
         </Typography.Text>
-        {isCompleted && countdownPct !== null && !isCollapsed && (
+        {isFinished && countdownPct !== null && !isCollapsed && (
           <Progress
             type="circle"
             percent={countdownPct}

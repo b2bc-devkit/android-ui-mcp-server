@@ -13,7 +13,8 @@
 <!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| package | string | ✓ | اسم حزمة التطبيق. مطلوب في الاستدعاء الأول؛ يُخزّن للاستدعاءات اللاحقة. |
+| apkPath | string |  | Local path to the rebuilt APK. Optional after the first call — the last used path per package is cached for the server session |
+| package | string |  | اسم حزمة التطبيق. مطلوب في الاستدعاء الأول؛ يُخزّن للاستدعاءات اللاحقة. |
 | serial | string |  | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 <!-- TOOL_PARAMETERS_END -->
 

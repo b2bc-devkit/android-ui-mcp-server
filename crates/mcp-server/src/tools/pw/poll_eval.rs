@@ -1,4 +1,4 @@
-use crate::tools::pw::helpers::{lock_session, opt_number, require_str};
+use crate::tools::pw::helpers::{clone_controller, opt_number, require_str};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
@@ -58,19 +58,16 @@ impl McpTool for PollEvalTool {
         };
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
         let interval_ms = opt_number(args, "intervalMs", 500);
-        let result = match lock_session().await {
-            Ok(mut guard) => {
-                let session = guard.as_mut().expect("session guard checked");
-                session
-                    .controller
-                    .poll_eval(expression, timeout_ms, interval_ms)
-                    .await
-            }
+        let controller = match clone_controller().await {
+            Ok(c) => c,
             Err(e) => {
                 log::error!("[pw_poll_eval] error: {e:?}");
                 return e;
             }
         };
+        let result = controller
+            .poll_eval(expression, timeout_ms, interval_ms)
+            .await;
         match result {
             Ok(value) => {
                 let mut data = serde_json::Map::new();

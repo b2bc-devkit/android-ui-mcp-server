@@ -225,13 +225,13 @@ impl McpTool for WebviewTool {
 
             // --- Text extraction ---
             "getText" => {
-                let selector = match require_str(args, "selector") {
-                    Ok(v) => v,
-                    Err(e) => {
-                        log::error!("[ui_webview] error: {e:?}");
-                        return e;
-                    }
-                };
+                // Documented as "get all text content from the page" — the
+                // selector is optional and defaults to the whole body.
+                let selector = args
+                    .get("selector")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("body");
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");
@@ -259,7 +259,7 @@ impl McpTool for WebviewTool {
                     }
                 };
                 let expr = format!(
-                    "(function() {{ const r = document.evaluate(\"//*[contains(normalize-space(.), {text:?})]\", document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); const out = []; for (let i = 0; i < r.snapshotLength; i++) {{ const el = r.snapshotItem(i); out.push({{ tag: el.tagName.toLowerCase(), text: (el.textContent || '').trim().slice(0, 200) }}); }} return JSON.stringify(out); }})()"
+                    "(function() {{ const xp = '//*[contains(normalize-space(.), ' + JSON.stringify({text:?}) + ')]'; const r = document.evaluate(xp, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); const out = []; for (let i = 0; i < r.snapshotLength; i++) {{ const el = r.snapshotItem(i); out.push({{ tag: el.tagName.toLowerCase(), text: (el.textContent || '').trim().slice(0, 200) }}); }} return JSON.stringify(out); }})()"
                 );
                 let result = match lock_session().await {
                     Ok(mut guard) => {
@@ -290,12 +290,7 @@ impl McpTool for WebviewTool {
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");
-                        session
-                            .controller
-                            .eval(
-                                "(function() { return 'screenshot requested — use pw_screenshot for base64 capture'; })()",
-                            )
-                            .await
+                        session.controller.capture_screenshot().await
                     }
                     Err(e) => {
                         log::error!("[ui_webview] error: {e:?}");
@@ -303,7 +298,14 @@ impl McpTool for WebviewTool {
                     }
                 };
                 match result {
-                    Ok(value) => ok_result(value),
+                    Ok(base64) => {
+                        let mut data = serde_json::Map::new();
+                        data.insert("success".into(), json!(true));
+                        data.insert("base64".into(), json!(base64));
+                        data.insert("mimeType".into(), json!("image/png"));
+                        log::trace!("[ui_webview] screenshot captured");
+                        ToolResult::ok(data)
+                    }
                     Err(e) => {
                         log::error!("[ui_webview] error: {e:?}");
                         ToolResult::err(e)

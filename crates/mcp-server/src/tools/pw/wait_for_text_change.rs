@@ -1,4 +1,4 @@
-use crate::tools::pw::helpers::{lock_session, opt_number, require_str};
+use crate::tools::pw::helpers::{clone_controller, opt_number, require_str};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
@@ -63,19 +63,16 @@ impl McpTool for WaitForTextChangeTool {
             }
         };
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
-        let result = match lock_session().await {
-            Ok(mut guard) => {
-                let session = guard.as_mut().expect("session guard checked");
-                session
-                    .controller
-                    .wait_for_text_change(selector, original_text, timeout_ms)
-                    .await
-            }
+        let controller = match clone_controller().await {
+            Ok(c) => c,
             Err(e) => {
                 log::error!("[pw_wait_for_text_change] error: {e:?}");
                 return e;
             }
         };
+        let result = controller
+            .wait_for_text_change(selector, original_text, timeout_ms)
+            .await;
         match result {
             Ok(new_text) => {
                 let mut data = serde_json::Map::new();

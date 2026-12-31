@@ -143,6 +143,54 @@ fn devtools_remote_re() -> &'static Regex {
     })
 }
 
+/// RAII guard that removes the ADB port forward on drop unless disarmed.
+/// Covers every exit path out of [`WebViewSession::connect`] — including
+/// future cancellation of the calling task, which explicit error-branch
+/// cleanups cannot intercept. When the connect succeeds the guard is
+/// disarmed and the resulting session owns the forward (removed by
+/// [`cleanup_session`]).
+struct ForwardGuard {
+    // Owns the very manager that created the forward — reusing it on drop
+    // avoids a fresh `AdbManager::new` per cleanup, which in tests would
+    // consume the deterministic `ADB_MANAGER_FAIL_AT` call sequence.
+    manager: AdbManager,
+    serial: Option<String>,
+    port: u16,
+    armed: bool,
+}
+
+impl ForwardGuard {
+    fn new(manager: AdbManager, serial: Option<&str>, port: u16) -> Self {
+        Self {
+            manager,
+            serial: serial.map(str::to_string),
+            port,
+            armed: true,
+        }
+    }
+
+    /// Stop managing the forward — ownership transferred to the session.
+    const fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for ForwardGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let _ = self.manager.shell(
+            self.serial.as_deref(),
+            &format!("forward --remove tcp:{}", self.port),
+        );
+        log::debug!(
+            "[webview_session] forward guard removed tcp:{} (connect did not complete)",
+            self.port
+        );
+    }
+}
+
 /// Issue the ADB `forward tcp:{port} localabstract:{socket}` for a new
 /// session. Under `cfg(test)` the next call reports failure once when
 /// `FORCE_FORWARD_FAILURE` is set.
@@ -344,6 +392,9 @@ impl WebViewSession {
             "[webview_session::connect] ADB port forward established: tcp:{free_port} → localabstract:{}",
             target.socket_name
         );
+        // From here on the forward exists — the guard removes it on any
+        // error return, panics, or cancellation of this task.
+        let mut forward_guard = ForwardGuard::new(manager, serial, free_port);
 
         // Fetch the list of debuggable pages from the CDP HTTP endpoint.
         let json_url = format!("http://127.0.0.1:{free_port}/json");
@@ -353,7 +404,6 @@ impl WebViewSession {
                 log::error!(
                     "[webview_session::connect] failed to query DevTools endpoint at {json_url}: {e}"
                 );
-                let _ = manager.shell(serial, &format!("forward --remove tcp:{free_port}"));
                 return Err(format!(
                     "Failed to query DevTools endpoint at {json_url}: {e}"
                 ));
@@ -369,7 +419,6 @@ impl WebViewSession {
                 "[webview_session::connect] no debuggable pages for package '{}'",
                 target.package_name
             );
-            let _ = manager.shell(serial, &format!("forward --remove tcp:{free_port}"));
             return Err(format!(
                 "No debuggable pages found for package '{}'. The WebView may not be visible yet or debugging may be disabled.",
                 target.package_name
@@ -390,12 +439,23 @@ impl WebViewSession {
         // Connect to the CDP WebSocket.
         let cdp = CdpClient::connect(ws_url).await.map_err(|e| {
             log::error!("[webview_session::connect] WebSocket connect error: {e}");
-            let _ = manager.shell(serial, &format!("forward --remove tcp:{free_port}"));
             format!("WebSocket connect error: {e}")
         })?;
 
-        // Enable the Runtime domain so we receive console events.
-        let _ = cdp.send("Runtime.enable", serde_json::json!({})).await;
+        // Enable the Runtime domain so we receive console events. This
+        // doubles as the session liveness probe: a suspended or destroyed
+        // renderer (background WebView) never answers, and installing such
+        // a dead session would make every later command time out — failing
+        // the connect here surfaces the problem immediately instead.
+        cdp.send("Runtime.enable", serde_json::json!({}))
+            .await
+            .map_err(|e| {
+                log::error!("[webview_session::connect] renderer unresponsive: {e}");
+                format!(
+                    "WebView renderer is unresponsive: {e}. \
+                     Bring the WebView to the foreground and retry."
+                )
+            })?;
 
         let controller = PlaywrightController::new(cdp);
         let serial_str = serial.unwrap_or("default").to_string();
@@ -416,6 +476,10 @@ impl WebViewSession {
         }
         *guard = Some(session);
         drop(guard);
+
+        // The session now owns the port forward — disarm the guard so the
+        // forward survives; `cleanup_session` removes it on disconnect.
+        forward_guard.disarm();
 
         log::info!(
             "[webview_session::connect] connected to WebView: {}",
@@ -531,7 +595,7 @@ fn cleanup_session(session: &WebViewSession) {
 /// Avoids pulling in `reqwest` — the DevTools `/json` endpoint returns a
 /// simple JSON array with Content-Length, no chunked encoding.
 async fn http_get_json(url: &str) -> Result<Value, String> {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncWriteExt;
     log::trace!("[webview_session::http_get_json] entered with url={url:?}");
 
     // Parse http://127.0.0.1:PORT/path
@@ -541,14 +605,19 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
         log::error!("[webview_session::http_get_json] invalid path characters in URL: {url:?}");
         return Err(format!("Invalid path characters in URL: {url}"));
     }
-    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
-        .await
-        .map_err(|e| {
-            log::error!(
-                "[webview_session::http_get_json] TCP connect error to 127.0.0.1:{port}: {e}"
-            );
-            format!("TCP connect error: {e}")
-        })?;
+    let mut stream = tokio::time::timeout(
+        HTTP_CONNECT_TIMEOUT,
+        tokio::net::TcpStream::connect(("127.0.0.1", port)),
+    )
+    .await
+    .map_err(|_| {
+        log::error!("[webview_session::http_get_json] TCP connect to 127.0.0.1:{port} timed out");
+        format!("TCP connect to 127.0.0.1:{port} timed out")
+    })?
+    .map_err(|e| {
+        log::error!("[webview_session::http_get_json] TCP connect error to 127.0.0.1:{port}: {e}");
+        format!("TCP connect error: {e}")
+    })?;
     log::debug!("[webview_session::http_get_json] connected to 127.0.0.1:{port}");
 
     #[cfg(test)]
@@ -567,11 +636,14 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
         format!("HTTP write error: {e}")
     })?;
 
-    let mut buf = Vec::new();
-    stream.read_to_end(&mut buf).await.map_err(|e| {
-        log::error!("[webview_session::http_get_json] HTTP read error: {e}");
-        format!("HTTP read error: {e}")
-    })?;
+    // Read the response incrementally and stop as soon as it is complete
+    // per its framing (Content-Length or the chunked terminator). The
+    // WebView DevTools HTTP server honours neither `Connection: close` nor
+    // any other EOF signal — it keeps the socket open indefinitely — so
+    // `read_to_end` would block forever even though the full response has
+    // already arrived. EOF is still accepted as a completion signal for
+    // simple servers that do close.
+    let buf = read_http_response(&mut stream).await?;
 
     let response = String::from_utf8_lossy(&buf);
     log::trace!(
@@ -616,6 +688,132 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
         log::error!("[webview_session::http_get_json] JSON parse error: {e}");
         format!("JSON parse error: {e}")
     })
+}
+
+/// Timeout for the TCP connect to the local DevTools endpoint. Loopback
+/// connects are near-instant when the listener exists; this only guards
+/// against a half-open forward socket.
+const HTTP_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Timeout for a single read while receiving the HTTP response. Any forward
+/// progress resets the clock, so slow-but-alive servers are not cut off —
+/// only a stalled transfer times out. Shortened under `cfg(test)` so the
+/// timeout path is exercisable — same pattern as the CDP `SEND_TIMEOUT_MS`.
+#[cfg(test)]
+const HTTP_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1_000);
+#[cfg(not(test))]
+const HTTP_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Hard cap on the HTTP response size. The DevTools `/json` payload is a few
+/// hundred bytes; anything beyond a few MiB is a misbehaving endpoint.
+const HTTP_MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Read one HTTP response from `stream`, stopping as soon as the framing
+/// marks it complete (Content-Length bytes received, or the chunked
+/// terminator) — EOF also completes the response for simple servers.
+///
+/// # Errors
+///
+/// Returns `Err` when a read fails, stalls past [`HTTP_READ_TIMEOUT`], or the
+/// response exceeds [`HTTP_MAX_RESPONSE_BYTES`].
+async fn read_http_response(stream: &mut tokio::net::TcpStream) -> Result<Vec<u8>, String> {
+    use tokio::io::AsyncReadExt;
+    let mut buf = Vec::with_capacity(8192);
+    let mut chunk = [0u8; 8192];
+    loop {
+        if http_response_complete(&buf) {
+            log::debug!(
+                "[webview_session::read_http_response] response complete after {} bytes (no EOF needed)",
+                buf.len()
+            );
+            return Ok(buf);
+        }
+        let n = match tokio::time::timeout(HTTP_READ_TIMEOUT, stream.read(&mut chunk)).await {
+            Ok(Ok(n)) => n,
+            Ok(Err(e)) => {
+                log::error!("[webview_session::read_http_response] HTTP read error: {e}");
+                return Err(format!("HTTP read error: {e}"));
+            }
+            Err(_) => {
+                log::error!(
+                    "[webview_session::read_http_response] HTTP response timed out after {} bytes",
+                    buf.len()
+                );
+                return Err(format!(
+                    "HTTP response timed out after {HTTP_READ_TIMEOUT:?} without progress"
+                ));
+            }
+        };
+        if n == 0 {
+            log::debug!(
+                "[webview_session::read_http_response] EOF after {} bytes",
+                buf.len()
+            );
+            return Ok(buf);
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if buf.len() > HTTP_MAX_RESPONSE_BYTES {
+            log::error!("[webview_session::read_http_response] response exceeds size cap");
+            return Err("HTTP response exceeds size limit".to_string());
+        }
+    }
+}
+
+/// Whether `buf` already holds a complete HTTP response per its framing:
+/// - `Content-Length` present → all body bytes received,
+/// - `Transfer-Encoding: chunked` → the terminating chunk received,
+/// - otherwise (or headers incomplete) → false, keep reading until EOF.
+fn http_response_complete(buf: &[u8]) -> bool {
+    let Some(header_end) = find_header_end(buf) else {
+        return false;
+    };
+    let headers = String::from_utf8_lossy(&buf[..header_end]);
+    let body = &buf[header_end + 4..];
+    if headers
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        chunked_body_complete(body)
+    } else if let Some(cl) = extract_content_length(&headers) {
+        body.len() >= cl
+    } else {
+        false
+    }
+}
+
+/// Byte offset of the `\r\n\r\n` header terminator in `buf`.
+fn find_header_end(buf: &[u8]) -> Option<usize> {
+    buf.windows(4).position(|w| w == b"\r\n\r\n")
+}
+
+/// Whether `body` holds a complete chunked-transfer body, i.e. chunk framing
+/// can be walked up to and including the zero-size terminating chunk and its
+/// trailing CRLF. Trailers (never emitted by the DevTools endpoint) are not
+/// supported — their presence simply keeps this returning false until EOF.
+fn chunked_body_complete(body: &[u8]) -> bool {
+    let mut pos = 0;
+    loop {
+        // Need a full chunk-size line first.
+        let Some(nl) = body[pos..].windows(2).position(|w| w == b"\r\n") else {
+            return false;
+        };
+        let size_line = &body[pos..pos + nl];
+        let size_str = std::str::from_utf8(size_line).unwrap_or("");
+        let size_str = size_str.split(';').next().unwrap_or(size_str).trim();
+        let Ok(size) = usize::from_str_radix(size_str, 16) else {
+            return false;
+        };
+        pos += nl + 2;
+        if size == 0 {
+            // Terminating chunk: the final CRLF must follow.
+            return body.len() >= pos + 2 && &body[pos..pos + 2] == b"\r\n";
+        }
+        // Need the chunk data plus its trailing CRLF.
+        if body.len() < pos + size + 2 {
+            return false;
+        }
+        pos += size + 2;
+    }
 }
 
 /// Parse a `http://127.0.0.1:PORT/path` URL into (port, path).
@@ -1174,6 +1372,27 @@ mod tests {
 
     // --- http_get_json + helpers ---
 
+    /// Server that writes the full response but never closes the connection —
+    /// the exact behaviour of the WebView DevTools HTTP endpoint, which keeps
+    /// the socket open despite `Connection: close`. The reader must complete
+    /// from the Content-Length framing alone; with the old `read_to_end`
+    /// implementation this test would hang forever.
+    fn spawn_never_close_server(response: &'static str) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind http server");
+        let port = listener.local_addr().expect("local_addr").port();
+        std::thread::spawn(move || {
+            drop(listener.accept().map(|(mut s, _)| {
+                let mut buf = [0u8; 8192];
+                let _ = std::io::Read::read(&mut s, &mut buf);
+                let _ = std::io::Write::write_all(&mut s, response.as_bytes());
+                // Keep the socket open — no shutdown, no close. The thread
+                // parks itself; the socket dies with the test process.
+                std::thread::park();
+            }));
+        });
+        port
+    }
+
     #[tokio::test]
     async fn http_get_json_content_length_and_no_length() {
         let port = spawn_http_server(
@@ -1189,6 +1408,67 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(v2, json!({"b": 2}));
+    }
+
+    #[tokio::test]
+    async fn http_get_json_completes_without_eof_when_content_length_arrives() {
+        // Regression test for the production hang: the WebView DevTools
+        // endpoint answers /json but never closes the socket, so EOF never
+        // comes. The response must complete from its Content-Length framing.
+        let body = "[{\"id\": \"x\"}]";
+        let response: &'static str = Box::leak(
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .into_boxed_str(),
+        );
+        let port = spawn_never_close_server(response);
+        let v = tokio::time::timeout(
+            std::time::Duration::from_millis(5_000),
+            http_get_json(&format!("http://127.0.0.1:{port}/json")),
+        )
+        .await
+        .expect("http_get_json must not wait for EOF")
+        .unwrap();
+        assert_eq!(v, json!([{"id": "x"}]));
+    }
+
+    #[tokio::test]
+    async fn http_get_json_completes_without_eof_when_chunked_terminator_arrives() {
+        let port = spawn_never_close_server(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[]\r\n0\r\n\r\n",
+        );
+        let v = tokio::time::timeout(
+            std::time::Duration::from_millis(5_000),
+            http_get_json(&format!("http://127.0.0.1:{port}/json")),
+        )
+        .await
+        .expect("chunked response must not wait for EOF")
+        .unwrap();
+        assert_eq!(v, json!([]));
+    }
+
+    #[tokio::test]
+    async fn http_get_json_times_out_when_server_never_responds() {
+        // A half-open forward socket accepts the TCP connection but no bytes
+        // ever arrive — the read must time out instead of hanging forever.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind silent server");
+        let port = listener.local_addr().expect("local_addr").port();
+        std::thread::spawn(move || {
+            drop(listener.accept().map(|(s, _)| {
+                // Read the request but never write anything back.
+                let mut buf = [0u8; 8192];
+                let mut s = s;
+                let _ = std::io::Read::read(&mut s, &mut buf);
+                std::thread::park();
+            }));
+        });
+        let err = http_get_json(&format!("http://127.0.0.1:{port}/json"))
+            .await
+            .unwrap_err();
+        assert!(err.contains("timed out"), "unexpected: {err}");
     }
 
     #[tokio::test]

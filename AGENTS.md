@@ -71,6 +71,27 @@ npm start              # run Tauri app in release mode
 Mandatory before finishing: `npm run verify:quick` (the Devin Stop hook also
 runs it) and fix all failures. Use `npm run verify` for release-affecting work.
 
+## Device end-to-end coverage
+
+`npm run test:e2e:device` (`e2e/mcp-tools.spec.ts`) exercises **every one of
+the 83 MCP tools** against a real Android emulator running the project test
+app. It is intentionally not part of the verify gates because it needs the
+Android SDK and an emulator or device:
+
+- The test app (`com.example.mcptestapp`) lives in `e2e/test-app/` as plain
+  Java sources and is compiled by `scripts/buildTestApp.mjs` directly from
+  the SDK's `aapt2`/`d8`/`apksigner` — no Gradle, content-hashed so it
+  rebuilds only when inputs change. Never hand-edit the APK.
+- Device selection is deterministic: a booted emulator is preferred, the
+  first AVD is booted when nothing is connected, and the whole suite skips
+  with an explicit reason when neither exists.
+- Every test re-establishes its own app state (force-stop + launch +
+  condition-based waits), so failures never cascade — a red step means that
+  step. Do not reintroduce serial-mode dependency chains.
+- The final test diffs the live `tools/list` catalogue against the tools the
+  run actually invoked. Adding a tool without extending this spec fails the
+  suite — extend the spec in the same change.
+
 Miri is useful only for targeted pure-logic filters, with isolation disabled
 because even the pairing state machine reads the realtime clock:
 `MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly miri test -p mcp-server --lib -- pairing:: app_event::`.

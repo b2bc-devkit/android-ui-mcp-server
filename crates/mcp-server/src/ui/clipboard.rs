@@ -10,7 +10,7 @@
 //! the retrieval intent at its explicit `ClipboardReceiver` component and
 //! restores the original IME. On API < 29 the direct broadcast suffices.
 
-use crate::adb::{AdbManager, AdbResult};
+use crate::adb::AdbManager;
 
 /// io.appium.settings release pinned for clipboard retrieval.
 const SETTINGS_VERSION: &str = "8.2.1";
@@ -213,23 +213,6 @@ pub fn get_clipboard_text(adb: &AdbManager, serial: Option<&str>) -> Result<Stri
         .decode(&b64)
         .map_err(|e| format!("clipboard base64 decode: {e}"))?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// Write the device clipboard through the legacy `clipper` broadcast —
-/// a no-op unless a clipper-compatible receiver is installed. Retained as a
-/// last-resort fallback for environments with such a receiver.
-pub fn set_clipboard_via_broadcast(
-    adb: &AdbManager,
-    serial: Option<&str>,
-    text: &str,
-) -> AdbResult {
-    // Escape single quotes for the shell wrapper to prevent command injection.
-    // Using single quotes around the value prevents $ ` " \ expansion.
-    let escaped = text.replace('\'', "'\\''");
-    adb.shell(
-        serial,
-        &format!("am broadcast -a clipper.set -e text '{escaped}'"),
-    )
 }
 
 #[cfg(test)]

@@ -310,6 +310,72 @@ impl UiAutomatorServers {
     ///
     /// Returns an error when the feature is disabled, the device is not
     /// tracked, or a worker is already busy for it.
+    /// Ensure the server for `serial` is running, starting it on demand when
+    /// the feature is enabled. Unlike the periodic reconcile — which can be
+    /// seconds away, or minutes when backoff escalated — an explicit caller
+    /// (for example a clipboard write, which has no honest fallback) needs
+    /// the server now: this resets the backoff, kicks a worker when none is
+    /// in flight and blocks until a usable session exists or `timeout`
+    /// elapses. Returns `false` when the feature is disabled or the server
+    /// did not come up in time.
+    pub fn ensure_running_blocking(&'static self, serial: &str, timeout: Duration) -> bool {
+        if !self.is_enabled() {
+            return false;
+        }
+        if self.running_session(Some(serial)).is_some() {
+            return true;
+        }
+        // Unit tests cannot meaningfully wait for real instrumentation
+        // startup — the fast path above stays honest, the blocking start is
+        // covered end-to-end by the device suite instead.
+        if cfg!(test) {
+            return false;
+        }
+        let mut kick = false;
+        {
+            let mut entries = self.entries.lock();
+            let entry = entries
+                .entry(serial.to_string())
+                .or_insert_with(|| Entry::new(true));
+            if !entry.busy {
+                entry.busy = true;
+                entry.failures = 0;
+                entry.next_attempt = Instant::now();
+                kick = true;
+            }
+            drop(entries);
+        }
+        if kick {
+            let worker_serial = serial.to_string();
+            let spawned = spawn_worker_thread(format!("uia2-ensure-{serial}"), move || {
+                self.run_worker(&worker_serial);
+            });
+            if spawned.is_err() {
+                if let Some(entry) = self.entries.lock().get_mut(serial) {
+                    entry.busy = false;
+                }
+                return false;
+            }
+        }
+        // Instrumentation startup means APK install + boot, which is slow on
+        // a cold emulator — poll at a shallow interval until the deadline.
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if self.running_session(Some(serial)).is_some() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        self.running_session(Some(serial)).is_some()
+    }
+
+    /// Force a restart of one device's server: stop the instrumentation,
+    /// release the port forward, then bring it back up immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the feature is disabled, the device is not
+    /// tracked, or a worker is already busy for it.
     pub fn restart(&'static self, serial: &str) -> Result<(), String> {
         if !self.is_enabled() {
             return Err("UiAutomator server is disabled".to_string());

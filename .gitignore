@@ -21,6 +21,8 @@
 /e2e/.cdp.json
 /e2e/.discovery.json
 /e2e/artifacts/
+/e2e/test-app/build/
+/e2e/test-app/assets/app.js
 
 # Rust build artifacts
 /target/

@@ -57,7 +57,33 @@ impl UiAutomatorBridge {
     /// # Errors
     ///
     /// Returns an error if the UI hierarchy cannot be dumped or parsed.
+    ///
+    /// Both dump paths race window transitions on the device and can return
+    /// an empty or truncated document — a known `uiautomator` behaviour, not
+    /// a real screen state. Interactive tools deserve a hierarchy whenever
+    /// one exists, so the dump is retried a bounded number of times before
+    /// the error is surfaced.
     pub fn dump_ui(&self, serial: Option<&str>) -> Result<UiNode, String> {
+        let mut last_err = String::from("UI dump failed");
+        // Click/launch transitions leave the accessibility layer inconsistent
+        // for a second or more — uiautomator then exits empty-handed. Growing
+        // backoff covers that window without masking persistent failures.
+        for attempt in 0..4 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(300 << (attempt - 1)));
+            }
+            match self.dump_ui_once(serial) {
+                Ok(root) => return Ok(root),
+                Err(e) => {
+                    log::warn!("[UIA2] dump_ui attempt {} failed: {e}", attempt + 1);
+                    last_err = e;
+                }
+            }
+        }
+        Err(last_err)
+    }
+
+    fn dump_ui_once(&self, serial: Option<&str>) -> Result<UiNode, String> {
         if let Some(xml) = uia2_server::servers().page_source(serial) {
             match parse_server_hierarchy(&xml) {
                 Ok(root) => return Ok(root),
@@ -365,26 +391,55 @@ impl UiAutomatorBridge {
 
     /// Set clipboard content.
     ///
-    /// Clipboard writes are unrestricted on every API level. The preferred
-    /// path is the running UiAutomator2 server (the same endpoint Appium
-    /// uses); the legacy `clipper` broadcast — a no-op unless a
-    /// clipper-compatible receiver is installed — is the last-resort
-    /// fallback.
+    /// Clipboard writes are unrestricted on every API level, and the running
+    /// UiAutomator2 server (the same endpoint Appium uses) is the only
+    /// reliable write path — shell has no clipboard access. When the server
+    /// is not up yet it is started on demand; when it cannot start the call
+    /// fails honestly rather than reporting a no-op broadcast as success.
     pub fn set_clipboard(&self, serial: Option<&str>, text: &str) -> AdbResult {
-        if crate::ui::uia2_server::servers()
-            .set_clipboard(serial, text)
-            .is_some()
+        let servers = crate::ui::uia2_server::servers();
+        if servers.set_clipboard(serial, text).is_some() {
+            return AdbResult::ok("clipboard set via UiAutomator2 server");
+        }
+        // The persistent instrumentation server is the only reliable write
+        // path — shell has no clipboard access and the legacy clipper
+        // broadcast is a no-op on every modern device (no receiver exists,
+        // yet the broadcast reports success). When the server simply has not
+        // started yet — a fresh host reconciles devices in the background,
+        // which can be seconds away — bring it up on demand instead of
+        // silently degrading.
+        let target = serial
+            .map(str::to_string)
+            .or_else(|| self.single_online_serial());
+        let Some(target) = target else {
+            return AdbResult::err(
+                "clipboard write needs the UiAutomator2 server, but no target device is connected",
+            );
+        };
+        if servers.ensure_running_blocking(&target, std::time::Duration::from_secs(45))
+            && servers.set_clipboard(serial, text).is_some()
         {
             return AdbResult::ok("clipboard set via UiAutomator2 server");
         }
-        let result = crate::ui::clipboard::set_clipboard_via_broadcast(&self.manager, serial, text);
-        if result.success {
-            return AdbResult::ok(
-                "clipboard set via clipper broadcast (requires a clipper receiver; \
-                 the UiAutomator2 server was unavailable)",
-            );
+        AdbResult::err(
+            "clipboard write requires the UiAutomator2 server, but it is not running \
+             (check the UiAutomator status in the dashboard)",
+        )
+    }
+
+    /// Serial of the single online device, when exactly one is connected —
+    /// the same resolution rule the server registry applies to `None`.
+    fn single_online_serial(&self) -> Option<String> {
+        let devices = self.manager.list_devices().ok()?;
+        let online: Vec<String> = devices
+            .into_iter()
+            .filter(|d| d.state == "device")
+            .map(|d| d.serial)
+            .collect();
+        match online.len() {
+            1 => online.into_iter().next(),
+            _ => None,
         }
-        result
     }
 
     /// Get clipboard content.
@@ -671,7 +726,10 @@ mod tests {
                 error: None,
             },
         );
-        let err = bridge().dump_ui(Some("dev-x")).unwrap_err();
+        // The per-attempt fallback lives in dump_ui_once; dump_ui retries
+        // transient failures, which would consume the one-shot override and
+        // then exercise unrelated mock behaviour.
+        let err = bridge().dump_ui_once(Some("dev-x")).unwrap_err();
         assert_eq!(err, "UI dump failed");
     }
 
@@ -1104,9 +1162,11 @@ mod tests {
     fn clipboard_rotate_and_clear_dispatch_shell_commands() {
         let adb = adb();
         let b = bridge();
-        // set_clipboard: no UiAutomator2 server in tests → clipper fallback.
-        assert!(b.set_clipboard(Some("dev-x"), "it's").success);
-        assert!(adb.saw_request("clipper.set -e text 'it'\\''s'"));
+        // set_clipboard: no UiAutomator2 server in tests — the write must
+        // fail honestly instead of reporting a no-op broadcast as success.
+        let write = b.set_clipboard(Some("dev-x"), "it's");
+        assert!(!write.success);
+        assert!(write.error.unwrap().contains("UiAutomator2 server"));
         // get_clipboard: io.appium.settings flow on API 34 — IME switched to
         // AppiumIME, explicit-component broadcast, original IME restored.
         adb.shell_text(

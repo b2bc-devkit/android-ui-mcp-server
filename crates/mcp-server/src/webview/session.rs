@@ -458,6 +458,21 @@ impl WebViewSession {
             })?;
 
         let controller = PlaywrightController::new(cdp);
+
+        // Install the automation payload eagerly. Console capture is a
+        // page-side monkey-patch that only sees entries logged after it is
+        // installed — deferring installation to the first payload-backed
+        // command would silently drop everything logged in between,
+        // including anything a bare evaluate produces. Best-effort: the
+        // unconditional re-injection in ensure_payload self-heals contexts
+        // lost to navigation, so a failed install here must not break the
+        // connection itself.
+        if let Err(e) = controller.ensure_payload().await {
+            log::warn!(
+                "[webview_session::connect] eager payload injection failed (will retry on first use): {e}"
+            );
+        }
+
         let serial_str = serial.unwrap_or("default").to_string();
 
         let session = Self {

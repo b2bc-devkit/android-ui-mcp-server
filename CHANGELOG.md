@@ -5,6 +5,41 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Console capture covers everything after `ui_webview connect`.** Capture
+  is a page-side monkey-patch that was only installed lazily by the first
+  payload-backed command, so anything logged before it — including output of
+  a bare `pw_eval` — was silently dropped. The payload is now injected
+  eagerly when the CDP session is established.
+- **Clipboard writes no longer report fake success.** When the UiAutomator2
+  server was not running yet, `ui_set_clipboard` degraded to a legacy
+  broadcast that no modern device receives — reporting success while doing
+  nothing. The write now starts the server on demand and fails honestly when
+  it cannot come up; the dead broadcast path is removed.
+- **WebView/Playwright query results arrive structured, with correct counts.**
+  Payload helpers serialise their findings through `JSON.stringify` because
+  CDP only transports primitives reliably — but the controller returned that
+  string verbatim, so every consumer received double-encoded JSON and the
+  derived element counts in `pw_query_selector_all`/`pw_get_console_log`
+  always read zero. Responses are now parsed back into real arrays/objects
+  before leaving the controller.
+- **UI hierarchy dumps survive transient uiautomator flakes.** `uiautomator
+  dump` intermittently fails or emits empty output during activity
+  transitions; the bridge now retries with a short backoff before surfacing
+  an error.
+
+### Added
+- **Deterministic device e2e suite covering every MCP tool.**
+  `npm run test:e2e:device` drives all 83 tools against a real emulator
+  running the project test app — a minimal Java application in
+  `e2e/test-app/` compiled from sources by `scripts/buildTestApp.mjs`
+  directly with the SDK's `aapt2`/`d8`/`apksigner` (no Gradle, content-hash
+  cached). The suite self-enforces coverage: the final test diffs the live
+  `tools/list` catalogue against the tools the run actually invoked, so
+  shipping a tool without exercising it fails the suite.
+
 ## [3.3.4] — 2026-12-31
 
 ### Fixed

@@ -30,7 +30,7 @@ impl PlaywrightController {
 
     /// Ensure the helper payload is injected. Idempotent — skips if already
     /// installed (verified by version check on the WebView side).
-    async fn ensure_payload(&self) -> Result<(), String> {
+    pub(crate) async fn ensure_payload(&self) -> Result<(), String> {
         log::trace!("[playwright_controller::ensure_payload] entered");
         // The payload IIFE self-guards: when `window.__mcpPW` already exists
         // at the current version it returns immediately, preserving its
@@ -122,6 +122,21 @@ impl PlaywrightController {
             e
         })?;
         Ok(result.get("value").cloned().unwrap_or(Value::Null))
+    }
+
+    /// Evaluate a `JSON.stringify(...)` expression and parse the result back
+    /// into a structured value. Payload helpers serialise their findings
+    /// because CDP only transports primitives reliably; returning the raw
+    /// string would double-encode the payload for every consumer of the MCP
+    /// tools (and break derivations such as element counts). Content that
+    /// genuinely is not JSON — custom truncated fibre dumps, for example —
+    /// is returned as-is rather than failing the call.
+    async fn eval_json(&self, expression: &str) -> Result<Value, String> {
+        let value = self.eval_value(expression).await?;
+        let Value::String(encoded) = &value else {
+            return Ok(value);
+        };
+        Ok(serde_json::from_str(encoded).unwrap_or(value))
     }
 
     /// Click an element by selector.
@@ -226,7 +241,7 @@ impl PlaywrightController {
     pub async fn query_selector(&self, selector: &str) -> Result<Value, String> {
         log::trace!("[playwright_controller::query_selector] entered with selector={selector:?}");
         self.ensure_payload().await?;
-        self.eval_value(&format!(
+        self.eval_json(&format!(
             "JSON.stringify(window.__mcpPW.querySelector({selector:?}))"
         ))
         .await
@@ -242,7 +257,7 @@ impl PlaywrightController {
             "[playwright_controller::query_selector_all] entered with selector={selector:?}"
         );
         self.ensure_payload().await?;
-        self.eval_value(&format!(
+        self.eval_json(&format!(
             "JSON.stringify(window.__mcpPW.querySelectorAll({selector:?}))"
         ))
         .await
@@ -319,7 +334,7 @@ impl PlaywrightController {
     /// Returns `Err` if the CDP evaluate call fails.
     pub async fn get_page_info(&self) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_page_info] entered");
-        self.eval_value(
+        self.eval_json(
             "JSON.stringify({ url: location.href, title: document.title, readyState: document.readyState })",
         )
         .await
@@ -335,7 +350,7 @@ impl PlaywrightController {
     pub async fn get_console_log(&self) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_console_log] entered");
         self.ensure_payload().await?;
-        self.eval_value("JSON.stringify(window.__mcpPW.getConsoleLogs())")
+        self.eval_json("JSON.stringify(window.__mcpPW.getConsoleLogs())")
             .await
     }
 
@@ -403,7 +418,7 @@ impl PlaywrightController {
     pub async fn get_react_tree(&self, selector: &str) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_react_tree] entered with selector={selector:?}");
         self.ensure_payload().await?;
-        self.eval_value(&format!(
+        self.eval_json(&format!(
             "JSON.stringify(window.__mcpPW.getReactTree({selector:?}))"
         ))
         .await
@@ -421,7 +436,7 @@ impl PlaywrightController {
             || "JSON.stringify(window.__mcpPW.dumpReactTree(null))".to_string(),
             |s| format!("JSON.stringify(window.__mcpPW.dumpReactTree({s:?}))"),
         );
-        self.eval_value(&expr).await
+        self.eval_json(&expr).await
     }
 
     /// Click using React's synthetic event system via Fiber.
@@ -484,7 +499,7 @@ impl PlaywrightController {
             "[playwright_controller::select_react_component] entered with selector={selector:?}"
         );
         self.ensure_payload().await?;
-        self.eval_value(&format!(
+        self.eval_json(&format!(
             "JSON.stringify(window.__mcpPW.selectReactComponent({selector:?}))"
         ))
         .await
@@ -522,7 +537,7 @@ impl PlaywrightController {
     pub async fn find_interactive(&self) -> Result<Value, String> {
         log::trace!("[playwright_controller::find_interactive] entered");
         self.ensure_payload().await?;
-        self.eval_value("JSON.stringify(window.__mcpPW.findInteractive())")
+        self.eval_json("JSON.stringify(window.__mcpPW.findInteractive())")
             .await
     }
 
@@ -913,7 +928,7 @@ mod tests {
             CdpReply::Error("cdp boom".to_string()),
         ]);
         let v = c.query_selector("#q").await.unwrap();
-        assert_eq!(v, json!("{\"id\": 3}"));
+        assert_eq!(v, json!({"id": 3}));
         assert!(c.query_selector("#q").await.is_err());
         saw_expression(&server, "querySelector(");
     }
@@ -927,7 +942,7 @@ mod tests {
             CdpReply::Error("cdp boom".to_string()),
         ]);
         let v = c.query_selector_all(".item").await.unwrap();
-        assert_eq!(v, json!("[{\"id\": 1}]"));
+        assert_eq!(v, json!([{"id": 1}]));
         assert!(c.query_selector_all(".item").await.is_err());
         saw_expression(&server, "querySelectorAll(");
     }
@@ -983,7 +998,7 @@ mod tests {
             CdpReply::Error("cdp boom".to_string()),
         ]);
         let v = c.get_page_info().await.unwrap();
-        assert_eq!(v, json!("{\"url\":\"http://x/\"}"));
+        assert_eq!(v, json!({"url":"http://x/"}));
         assert!(c.get_page_info().await.is_err());
         saw_expression(&server, "location.href");
     }
@@ -1000,7 +1015,7 @@ mod tests {
             CdpReply::Error("cdp boom".to_string()),
         ]);
         let v = c.get_console_log().await.unwrap();
-        assert_eq!(v, json!("[{\"level\":\"log\"}]"));
+        assert_eq!(v, json!([{"level":"log"}]));
         c.clear_console_log().await.unwrap();
         assert!(c.clear_console_log().await.is_err());
         saw_expression(&server, "getConsoleLogs()");
@@ -1042,14 +1057,14 @@ mod tests {
         ]);
         assert_eq!(c.get_react_fiber_key("#el").await.unwrap(), "fiber-key-1");
         let tree = c.get_react_tree("#el").await.unwrap();
-        assert_eq!(tree, json!("{\"name\":\"App\"}"));
+        assert_eq!(tree, json!({"name":"App"}));
         assert_eq!(c.dump_react_tree(None).await.unwrap(), json!("tree-json"));
         assert_eq!(
             c.dump_react_tree(Some("#root")).await.unwrap(),
             json!("sel-json")
         );
         let interactive = c.find_interactive().await.unwrap();
-        assert_eq!(interactive, json!("[\"a\"]"));
+        assert_eq!(interactive, json!(["a"]));
         assert!(c.find_interactive().await.is_err());
         saw_expression(&server, "dumpReactTree(null)");
         // Requests are matched against their JSON serialization, where the
@@ -1103,7 +1118,7 @@ mod tests {
             CdpReply::Error("cdp boom".to_string()),
         ]);
         let v = c.select_react_component("#el").await.unwrap();
-        assert_eq!(v, json!("{\"fiber\":1}"));
+        assert_eq!(v, json!({"fiber":1}));
         assert!(c.select_react_component("#el").await.is_err());
         saw_expression(&server, "selectReactComponent(");
     }

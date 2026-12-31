@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -105,7 +105,34 @@ function waitForTcpBridge(port: number, timeoutMs = 30_000): Promise<void> {
   });
 }
 
+/// Terminate any pre-existing host instances. The app is a singleton: when
+/// one is already running, a freshly spawned instance forwards its
+/// activation and exits — so the discovery file would never appear and the
+/// suite would time out. Owning the host lifecycle is the suite's design
+/// point (zz-shutdown terminates it at the end); a killed interactive host
+/// is harmlessly respawned by the MCP proxy on the next tool call.
+function killPreExistingInstances(): void {
+  const isWindows = process.platform === 'win32';
+  for (const name of ['android-ui-mcp-server', 'android-mcp-proxy']) {
+    const image = isWindows ? `${name}.exe` : name;
+    try {
+      if (isWindows) {
+        execFileSync('taskkill', ['/IM', image, '/F'], {
+          stdio: ['ignore', 'ignore', 'ignore'],
+        });
+      } else {
+        execFileSync('pkill', ['-f', `${name}([[:space:]]|$)`], {
+          stdio: ['ignore', 'ignore', 'ignore'],
+        });
+      }
+    } catch {
+      // Nothing running — the desired state either way.
+    }
+  }
+}
+
 async function globalSetup(): Promise<void> {
+  killPreExistingInstances();
   cleanStateFiles();
   deleteDiscoveryFile();
 

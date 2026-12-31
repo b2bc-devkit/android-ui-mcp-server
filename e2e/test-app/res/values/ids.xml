@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="status_text" type="id" />
+    <item name="input_field" type="id" />
+    <item name="primary_button" type="id" />
+    <item name="secondary_button" type="id" />
+    <item name="dialog_button" type="id" />
+    <item name="webview_button" type="id" />
+    <item name="test_checkbox" type="id" />
+</resources>

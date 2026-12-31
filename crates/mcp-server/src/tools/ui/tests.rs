@@ -264,12 +264,6 @@ async fn back_home_recent_press_key_rotate_clipboard_clear() {
                 .await,
         ),
         (
-            "clipset",
-            set_clipboard::SetClipboardTool::new()
-                .execute(&json!({"text": "hi", "serial": "dev-t"}))
-                .await,
-        ),
-        (
             "clipget",
             get_clipboard::GetClipboardTool::new()
                 .execute(&serial)
@@ -288,9 +282,16 @@ async fn back_home_recent_press_key_rotate_clipboard_clear() {
     assert!(adb.saw_request("input keyevent KEYCODE_APP_SWITCH"));
     assert!(adb.saw_request("input keyevent KEYCODE_ENTER"));
     assert!(adb.saw_request("user_rotation 1"));
-    assert!(adb.saw_request("clipper.set"));
     assert!(adb.saw_request("clipboard.get"));
     assert!(adb.saw_request("KEYCODE_MOVE_END"));
+
+    // Clipboard write without a running UiAutomator2 server fails honestly —
+    // the legacy clipper broadcast reported success while doing nothing.
+    let write = set_clipboard::SetClipboardTool::new()
+        .execute(&json!({"text": "hi", "serial": "dev-t"}))
+        .await;
+    assert!(!write.success);
+    assert!(write.error.unwrap().contains("UiAutomator2 server"));
 }
 
 #[tokio::test]

@@ -28,6 +28,8 @@
     "test:e2e:wireit": "wireit",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:install": "playwright install --with-deps",
+    "test:e2e:device": "playwright test e2e/mcp-tools.spec.ts",
+    "build:testapp": "node scripts/buildTestApp.mjs",
     "test:unit": "wireit",
     "test:unit:run": "vitest run --config ui/vite.config.ts",
     "test:unit:watch": "vitest --config ui/vite.config.ts",

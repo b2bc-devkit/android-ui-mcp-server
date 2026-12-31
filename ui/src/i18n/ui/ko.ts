@@ -192,6 +192,13 @@ export const ko = {
   updateAvailableVersion: '사용 가능한 버전',
   updatePackageManager: '패키지 관리자',
   updateLastChecked: '마지막 확인',
+  updateCheckNow: '지금 확인',
+  updateUninstall: '제거',
+  updateUninstallConfirmTitle: 'Android UI MCP Server를 제거하시겠습니까?',
+  updateUninstallConfirmDescription:
+    '앱이 종료되고 패키지 관리자를 통해 데이터와 함께 삭제됩니다. MCP 클라이언트는 더 이상 앱을 찾을 수 없습니다.',
+  updateUninstallConfirmOk: '제거',
+  updateUninstallConfirmCancel: '취소',
   updateActionFailed: '업데이트 작업 실패',
   stopMcpServer: 'MCP 서버 중지',
   restoreDefaultLayout: '기본 레이아웃 복원',

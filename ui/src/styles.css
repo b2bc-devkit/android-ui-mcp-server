@@ -44,9 +44,10 @@
   word-break: break-word;
 }
 
-.update-details-uninstall {
+.update-details-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   border-top: 1px solid var(--app-border, rgba(128, 128, 128, 0.25));
   padding-top: 8px;
 }

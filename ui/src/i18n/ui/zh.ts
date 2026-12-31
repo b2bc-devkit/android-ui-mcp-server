@@ -187,6 +187,13 @@ export const zh = {
   updateAvailableVersion: '可用的更新版本',
   updatePackageManager: '软件包管理系统',
   updateLastChecked: '上次检查',
+  updateCheckNow: '立即检查',
+  updateUninstall: '卸载',
+  updateUninstallConfirmTitle: '卸载 Android UI MCP Server？',
+  updateUninstallConfirmDescription:
+    '应用将退出，并通过包管理器连同其数据一起移除。MCP 客户端将无法再找到它。',
+  updateUninstallConfirmOk: '卸载',
+  updateUninstallConfirmCancel: '取消',
   updateActionFailed: '更新操作失败。',
   stopMcpServer: '停止 MCP 服务器',
   restoreDefaultLayout: '恢复默认布局',

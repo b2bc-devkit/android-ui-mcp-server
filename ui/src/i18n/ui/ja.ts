@@ -196,6 +196,13 @@ export const ja = {
   updateAvailableVersion: '利用可能なアップデートバージョン',
   updatePackageManager: 'パッケージ マネージャ',
   updateLastChecked: '最終確認日時',
+  updateCheckNow: '今すぐ確認',
+  updateUninstall: 'アンインストール',
+  updateUninstallConfirmTitle: 'Android UI MCP Server をアンインストールしますか？',
+  updateUninstallConfirmDescription:
+    'アプリは終了し、データとともにパッケージマネージャーによって削除されます。MCP クライアントは見つけられなくなります。',
+  updateUninstallConfirmOk: 'アンインストール',
+  updateUninstallConfirmCancel: 'キャンセル',
   updateActionFailed: '更新アクションに失敗しました。',
   stopMcpServer: 'MCPサーバーを停止',
   restoreDefaultLayout: 'デフォルトレイアウトに戻す',

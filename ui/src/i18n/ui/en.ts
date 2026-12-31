@@ -121,6 +121,7 @@ export const en = {
   updateAvailableVersion: 'Available version',
   updatePackageManager: 'Package manager',
   updateLastChecked: 'Last checked',
+  updateCheckNow: 'Check now',
   updateUninstall: 'Uninstall',
   updateUninstallConfirmTitle: 'Uninstall Android UI MCP Server?',
   updateUninstallConfirmDescription:

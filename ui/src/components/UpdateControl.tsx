@@ -5,8 +5,9 @@
  * transport (Homebrew on macOS, Scoop on Windows) has staged an update, the
  * control becomes the prominent `Restart to Update` button.
  */
-import { Popconfirm, Popover, Typography } from 'antd';
+import { Modal, Popover, Typography } from 'antd';
 import type React from 'react';
+import { useCallback, useState } from 'react';
 import type { AppUpdateStatus } from '../types.js';
 import { AppButton, Codicon } from './ui/index.js';
 
@@ -43,6 +44,14 @@ export function UpdateControl({
   onRestart,
   onUninstall,
 }: UpdateControlProps): React.ReactElement | null {
+  const [uninstallConfirmOpen, setUninstallConfirmOpen] = useState(false);
+  const openUninstallConfirm = useCallback(() => setUninstallConfirmOpen(true), []);
+  const closeUninstallConfirm = useCallback(() => setUninstallConfirmOpen(false), []);
+  const confirmUninstall = useCallback(() => {
+    setUninstallConfirmOpen(false);
+    onUninstall();
+  }, [onUninstall]);
+
   if (!status) return null;
 
   // Unsupported installations (dev builds, no package manager) still show
@@ -95,75 +104,97 @@ export function UpdateControl({
   const checkedAt = status.checkedAtMs ? new Date(status.checkedAtMs) : null;
 
   return (
-    <Popover
-      trigger="hover"
-      placement="bottomRight"
-      title={title}
-      content={
-        <div className="update-details">
-          <table className="details-table update-details-table">
-            <tbody>
-              <tr>
-                <td className="details-table-dim">{t('updateCurrentVersion')}</td>
-                <td className="details-table-wrap">{status.currentVersion}</td>
-              </tr>
-              {status.availableVersion ? (
+    <>
+      <Popover
+        trigger="hover"
+        placement="bottomRight"
+        title={title}
+        content={
+          <div className="update-details">
+            <table className="details-table update-details-table">
+              <tbody>
                 <tr>
-                  <td className="details-table-dim">{t('updateAvailableVersion')}</td>
-                  <td className="details-table-wrap">{status.availableVersion}</td>
+                  <td className="details-table-dim">{t('updateCurrentVersion')}</td>
+                  <td className="details-table-wrap">{status.currentVersion}</td>
                 </tr>
-              ) : null}
-              {status.packageManager ? (
-                <tr>
-                  <td className="details-table-dim">{t('updatePackageManager')}</td>
-                  <td className="details-table-wrap">{status.packageManager}</td>
-                </tr>
-              ) : null}
-              {checkedAt ? (
-                <tr>
-                  <td className="details-table-dim">{t('updateLastChecked')}</td>
-                  <td className="details-table-wrap">{checkedAt.toLocaleString()}</td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-          {status.message ? (
-            <Typography.Paragraph type="danger" className="update-details-message">
-              {status.message}
-            </Typography.Paragraph>
-          ) : null}
-          <div className="update-details-uninstall">
-            <Popconfirm
-              icon={<Codicon name="warning" />}
-              title={t('updateUninstallConfirmTitle')}
-              description={t('updateUninstallConfirmDescription')}
-              okText={t('updateUninstallConfirmOk')}
-              cancelText={t('updateUninstallConfirmCancel')}
-              okButtonProps={UNINSTALL_OK_BUTTON_PROPS}
-              onConfirm={onUninstall}
-            >
-              <AppButton size="small" danger type="text" icon={<Codicon name="trash" />} testId="app-uninstall-button">
+                {status.availableVersion ? (
+                  <tr>
+                    <td className="details-table-dim">{t('updateAvailableVersion')}</td>
+                    <td className="details-table-wrap">{status.availableVersion}</td>
+                  </tr>
+                ) : null}
+                {status.packageManager ? (
+                  <tr>
+                    <td className="details-table-dim">{t('updatePackageManager')}</td>
+                    <td className="details-table-wrap">{status.packageManager}</td>
+                  </tr>
+                ) : null}
+                {checkedAt ? (
+                  <tr>
+                    <td className="details-table-dim">{t('updateLastChecked')}</td>
+                    <td className="details-table-wrap">{checkedAt.toLocaleString()}</td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+            {status.message ? (
+              <Typography.Paragraph type="danger" className="update-details-message">
+                {status.message}
+              </Typography.Paragraph>
+            ) : null}
+            <div className="update-details-actions">
+              <AppButton
+                size="small"
+                type="text"
+                icon={<Codicon name="sync" />}
+                onClick={onCheck}
+                loading={status.phase === 'checking'}
+                disabled={loading}
+                testId="app-update-check-now"
+              >
+                {t('updateCheckNow')}
+              </AppButton>
+              <AppButton
+                size="small"
+                danger
+                type="text"
+                icon={<Codicon name="trash" />}
+                onClick={openUninstallConfirm}
+                testId="app-uninstall-button"
+              >
                 {t('updateUninstall')}
               </AppButton>
-            </Popconfirm>
+            </div>
           </div>
-        </div>
-      }
-    >
-      <span className="update-control-trigger">
-        <AppButton
-          size="small"
-          icon={<Codicon name={icon} />}
-          onClick={onClick}
-          title={title}
-          aria-label={title}
-          loading={loading}
-          disabled={loading}
-          testId="app-update-control"
-        >
-          {`v${status.currentVersion}`}
-        </AppButton>
-      </span>
-    </Popover>
+        }
+      >
+        <span className="update-control-trigger">
+          <AppButton
+            size="small"
+            icon={<Codicon name={icon} />}
+            onClick={onClick}
+            title={title}
+            aria-label={title}
+            loading={loading}
+            disabled={loading}
+            testId="app-update-control"
+          >
+            {`v${status.currentVersion}`}
+          </AppButton>
+        </span>
+      </Popover>
+      <Modal
+        title={t('updateUninstallConfirmTitle')}
+        open={uninstallConfirmOpen}
+        onOk={confirmUninstall}
+        onCancel={closeUninstallConfirm}
+        okText={t('updateUninstallConfirmOk')}
+        cancelText={t('updateUninstallConfirmCancel')}
+        okButtonProps={UNINSTALL_OK_BUTTON_PROPS}
+        closeIcon={<Codicon name="close" />}
+      >
+        <Typography.Paragraph>{t('updateUninstallConfirmDescription')}</Typography.Paragraph>
+      </Modal>
+    </>
   );
 }

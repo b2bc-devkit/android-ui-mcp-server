@@ -193,6 +193,13 @@ export const hi = {
   updateAvailableVersion: 'उपलब्ध संस्करण',
   updatePackageManager: 'पैकेज प्रबंधक',
   updateLastChecked: 'अंतिम जांच',
+  updateCheckNow: 'अभी जांचें',
+  updateUninstall: 'अनइंस्टॉल करें',
+  updateUninstallConfirmTitle: 'Android UI MCP Server को अनइंस्टॉल करें?',
+  updateUninstallConfirmDescription:
+    'ऐप बंद हो जाएगा और पैकेज मैनेजर के माध्यम से अपने डेटा सहित हटा दिया जाएगा। MCP क्लाइंट इसे अब नहीं खोज पाएंगे।',
+  updateUninstallConfirmOk: 'अनइंस्टॉल करें',
+  updateUninstallConfirmCancel: 'रद्द करें',
   updateActionFailed: 'अपडेट क्रिया विफल',
   stopMcpServer: 'MCP सर्वर बंद करें',
   restoreDefaultLayout: 'डिफ़ॉल्ट लेआउट पुनर्स्थापित करें',

@@ -13,7 +13,31 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ScrollArea } from './ui/index.js';
 
-const REMARK_PLUGINS = [remarkGfm];
+interface MarkdownNode {
+  type: string;
+  value?: string;
+  children?: MarkdownNode[];
+}
+
+const HTML_COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
+
+function stripHtmlComments(node: MarkdownNode): void {
+  if (node.children) {
+    for (const child of node.children) stripHtmlComments(child);
+    node.children = node.children.filter(
+      (child) => !(child.type === 'html' && child.value?.trim() === ''),
+    );
+  }
+  if (node.type === 'html' && typeof node.value === 'string') {
+    node.value = node.value.replace(HTML_COMMENT_PATTERN, '');
+  }
+}
+
+function remarkStripHtmlComments(): (tree: MarkdownNode) => void {
+  return (tree) => stripHtmlComments(tree);
+}
+
+const REMARK_PLUGINS = [remarkGfm, remarkStripHtmlComments];
 
 /**
  * Props for the {@link MarkdownRenderer} component.

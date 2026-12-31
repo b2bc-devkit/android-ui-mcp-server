@@ -198,6 +198,13 @@ export const ru = {
   updateAvailableVersion: 'Доступная версия обновления',
   updatePackageManager: 'Система управления пакетами',
   updateLastChecked: 'Последний раз проверено',
+  updateCheckNow: 'Проверить сейчас',
+  updateUninstall: 'Удалить',
+  updateUninstallConfirmTitle: 'Удалить Android UI MCP Server?',
+  updateUninstallConfirmDescription:
+    'Приложение завершит работу и будет удалено через менеджер пакетов вместе со своими данными. Клиенты MCP больше не смогут его найти.',
+  updateUninstallConfirmOk: 'Удалить',
+  updateUninstallConfirmCancel: 'Отмена',
   updateActionFailed: 'Не удалось выполнить обновление.',
   stopMcpServer: 'Остановить сервер MCP',
   restoreDefaultLayout: 'Восстановить макет по умолчанию',

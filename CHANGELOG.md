@@ -5,6 +5,26 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Manual update check next to Uninstall.** The updater details popover now
+  has a `Check now` action, so users do not have to infer that the version
+  button is the retry/check affordance.
+- **Localized uninstall confirmation.** Uninstall now opens a real modal in
+  the active UI language before the package-manager removal helper starts.
+
+### Changed
+- **Simpler platform tray icons.** Windows uses a dedicated simplified
+  colored two-row tray asset instead of scaling the full application icon;
+  macOS uses the matching simplified monochrome template artwork.
+
+### Fixed
+- **Markdown synchronization markers no longer render as text.** HTML comment
+  markers used by the README language navigation and generated tool-parameter
+  tables are stripped from the rendered Markdown AST while comment-like text
+  inside code samples stays intact.
+
 ## [3.3.5] — 2026-12-31
 
 ### Fixed

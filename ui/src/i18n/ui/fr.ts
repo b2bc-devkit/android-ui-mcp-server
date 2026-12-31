@@ -203,6 +203,13 @@ export const fr = {
   updateAvailableVersion: 'Version disponible',
   updatePackageManager: 'Gestionnaire de paquets',
   updateLastChecked: 'Dernière vérification',
+  updateCheckNow: 'Vérifier maintenant',
+  updateUninstall: 'Désinstaller',
+  updateUninstallConfirmTitle: 'Désinstaller Android UI MCP Server ?',
+  updateUninstallConfirmDescription:
+    'L’application quitte et est supprimée via le gestionnaire de paquets, avec ses données. Les clients MCP ne la trouveront plus.',
+  updateUninstallConfirmOk: 'Désinstaller',
+  updateUninstallConfirmCancel: 'Annuler',
   updateActionFailed: 'L’action de mise à jour a échoué',
   stopMcpServer: 'Arrêter le serveur MCP',
   restoreDefaultLayout: 'Restaurer la disposition par défaut',

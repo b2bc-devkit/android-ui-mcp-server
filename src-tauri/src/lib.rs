@@ -280,7 +280,12 @@ fn build_tray_icon<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Resul
             tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon-template.png"))?;
         tray = tray.icon_templated(icon);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-windows.png"))?;
+        tray = tray.icon(icon);
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }

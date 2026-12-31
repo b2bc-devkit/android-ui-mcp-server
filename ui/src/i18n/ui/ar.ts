@@ -193,6 +193,13 @@ export const ar = {
   updateAvailableVersion: 'الإصدار المتاح',
   updatePackageManager: 'مدير الحزم',
   updateLastChecked: 'آخر فحص',
+  updateCheckNow: 'تحقق الآن',
+  updateUninstall: 'إلغاء التثبيت',
+  updateUninstallConfirmTitle: 'هل تريد إلغاء تثبيت Android UI MCP Server؟',
+  updateUninstallConfirmDescription:
+    'سيتم إنهاء التطبيق وإزالته عبر مدير الحزم مع بياناته. لن يتمكن عملاء MCP من العثور عليه بعد الآن.',
+  updateUninstallConfirmOk: 'إلغاء التثبيت',
+  updateUninstallConfirmCancel: 'إلغاء',
   updateActionFailed: 'فشل إجراء التحديث',
   stopMcpServer: 'إيقاف خادم MCP',
   restoreDefaultLayout: 'استعادة التخطيط الافتراضي',

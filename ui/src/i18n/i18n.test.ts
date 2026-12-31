@@ -34,6 +34,15 @@ const WIZARD_FAILURE_KEYS = [
   'wizardFailureUnknownAction',
 ] as const;
 
+const UPDATE_ACTION_KEYS = [
+  'updateCheckNow',
+  'updateUninstall',
+  'updateUninstallConfirmTitle',
+  'updateUninstallConfirmDescription',
+  'updateUninstallConfirmOk',
+  'updateUninstallConfirmCancel',
+] as const;
+
 const BUNDLES = { ar, de, en, es, fr, hi, ja, ko, pl, pt, ru, zh };
 
 describe('wizard failure localization', () => {
@@ -55,6 +64,29 @@ describe('wizard failure localization', () => {
       if (locale === 'en') continue;
       const record = bundle as unknown as Record<string, string>;
       for (const key of WIZARD_FAILURE_KEYS) {
+        expect(record[key], `${locale}.${key}`).not.toBe(english[key]);
+      }
+    }
+  });
+});
+
+describe('update action localization', () => {
+  it('provides the check-now action and uninstall confirmation in every locale', () => {
+    for (const [locale, bundle] of Object.entries(BUNDLES)) {
+      const record = bundle as unknown as Record<string, string>;
+      for (const key of UPDATE_ACTION_KEYS) {
+        expect(record[key], `${locale}.${key}`).toBeTypeOf('string');
+        expect(record[key]?.trim().length, `${locale}.${key}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('does not fall back to English uninstall confirmation copy', () => {
+    const english = en as unknown as Record<string, string>;
+    for (const [locale, bundle] of Object.entries(BUNDLES)) {
+      if (locale === 'en') continue;
+      const record = bundle as unknown as Record<string, string>;
+      for (const key of UPDATE_ACTION_KEYS) {
         expect(record[key], `${locale}.${key}`).not.toBe(english[key]);
       }
     }
